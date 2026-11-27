@@ -26,6 +26,7 @@ type Application interface {
 	Observability() ObservabilityAPI
 	ActivityLogs() ActivityLogAPI
 	Audit() AuditAPI
+	Terminal() TerminalAPI
 }
 
 // KernelAPI exposes lifecycle commands and a status query.

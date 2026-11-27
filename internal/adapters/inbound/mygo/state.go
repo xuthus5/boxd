@@ -30,6 +30,7 @@ type snapshot struct {
 	Activity      []control.ActivityLogEntry
 	KernelLogs    []kernel.LogEntry
 	Audit         []control.AuditEvent
+	Terminal      control.TerminalAccess
 
 	SubscriptionsByID map[string]control.Subscription
 	NodesByID         map[string]control.Node
@@ -101,6 +102,10 @@ func loadSnapshot(ctx context.Context, app control.Application) (snapshot, error
 	result.Audit, err = app.Audit().List(ctx, control.AuditFilter{Limit: 100})
 	if err != nil {
 		result.Audit = nil
+	}
+	result.Terminal, err = app.Terminal().Access(ctx, false)
+	if err != nil {
+		return snapshot{}, err
 	}
 
 	result.SubscriptionsByID = make(map[string]control.Subscription, len(result.Subscriptions))

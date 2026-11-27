@@ -163,6 +163,7 @@ func (s *Server) routes() http.Handler {
 	s.registerRuleSetRoutes(api)
 	s.registerDNSRoutes(api)
 	s.registerSettingsRoutes(api)
+	s.registerTerminalRoutes(api)
 	s.registerObservabilityRoutes(api)
 	s.registerEventRoutes(api)
 	api.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {

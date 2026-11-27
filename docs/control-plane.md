@@ -45,6 +45,7 @@ MyGo 桌面宿主在进程内通过 `bootstrap` 构造 `control.Application`，�
 | `Observability()` | 最近日志、流量、活动/已关闭连接快照、关闭连接、事件订阅 |
 | `ActivityLogs()` | 传输无关的应用活动日志记录、回放与订阅；由 HTTP 映射为 SSE，由桌面直接读取 |
 | `Audit()` | 自动记录控制面变更，并提供按动作、操作者、来源和时间查询 |
+| `Terminal()` | 从首个启用的 Mixed 入口生成可复制的 HTTP / HTTPS 终端代理命令，并处理 IPv4/IPv6 默认路由出口地址 |
 
 ## 3. 期望状态与原子应用
 
@@ -139,7 +140,7 @@ MyGo 桌面宿主在进程内通过 `bootstrap` 构造 `control.Application`，�
 2. 下载器执行带超时、响应体上限和条件请求的 HTTP GET。
 3. 解析器把 sing-box JSON 或 Base64 JSON 转换为引擎无关节点。
 4. 以订阅 ID 为范围生成稳定 node ID。
-5. 在同一 profile 事务中更新订阅元数据并同步该订阅范围的节点；冲突策略为 `follow_remote` 时直接镜像远端节点集，为 `keep_local` 时保留远端已移除节点的本地副本。
+5. 在同一 profile 事务中更新订阅元数据并同步该订阅范围的节点；默认冲突策略为 `follow_remote`，直接镜像远端节点集；只有显式配置 `keep_local` 时才保留远端已移除节点的本地副本，并记住本地删除的节点 ID，避免后续刷新把它们当作新增节点恢复。
 6. 候选状态通过完整领域校验后才会编译、落库和应用。
 
 刷新失败不会留下半更新状态。若旧节点仍被分组、链路或路由引用，而新订阅删除了该节点，刷新会因引用校验失败而回滚。
@@ -175,7 +176,7 @@ MyGo 桌面宿主在进程内通过 `bootstrap` 构造 `control.Application`，�
 - `SchedulerService` 按订阅的 `interval_seconds` 扫描到期订阅，并复用 `SubscriptionAPI.Refresh` 的条件请求与原子替换。
 - 全局 `autoRefresh` 设置控制后台自动同步；关闭后仍可手动刷新单个订阅或同步全部。
 - `subscriptionMaxAttempts` 控制一次调度内单个订阅的最大拉取尝试次数，失败后按指数退避重试。
-- `subscriptionConflictPolicy` 控制远端节点集变化时的删除行为：`keep_local` 保留本地副本，`follow_remote` 跟随远端删除。
+- `subscriptionConflictPolicy` 控制远端节点集变化时的删除行为，未配置时默认 `follow_remote`：`keep_local` 保留远端已移除节点的本地副本，并持久化本地删除的节点排除项；`follow_remote` 跟随远端删除，并在刷新时清除这些排除项。
 - 调度器由组合根随应用启动，在关闭应用时先停止；`RunOnce` 可触发一次手动扫描。
 - 扫描间隔、运行状态、最近一次执行时间和错误通过 `SchedulerAPI` 查询。
 
@@ -212,9 +213,10 @@ MyGo 桌面宿主在进程内通过 `bootstrap` 构造 `control.Application`，�
 - `GET /api/v1/events` 用 SSE 推送 `app.log`、`kernel.log`、`kernel.state`、`traffic` 和 `snapshot.invalidated`；应用日志与内核日志共用日志页，不单独建设审计 UI。
 - 登录与初始化按客户端地址限速；列表和快照不返回协议凭据、节点 `options`、订阅查询参数值或原始敏感 URL。
 - 节点编辑器仅在已认证管理员显式请求 `GET /api/v1/nodes/{id}` 时返回完整协议参数，用于编辑 UUID、密码、Reality 等字段。
+- `GET /api/v1/terminal` 返回首个启用 Mixed 入口的终端代理地址和四种 Shell 命令模板；`POST /api/v1/terminal/refresh` 绕过缓存重新检测。`0.0.0.0` 使用 IPv4 默认路由出口，`::` 双栈同时返回 IPv4 与 IPv6，显式监听地址直接使用配置值；链路本地 IPv6 不生成命令。成功结果缓存 1 分钟，失败结果缓存 5 秒。
 - Web 入口支持原生 HTTPS：`-tls-cert` 与 `-tls-key` 必须同时提供，最低 TLS 1.2；HTTPS 响应增加 HSTS，会话 Cookie 自动使用 `Secure`。未启用 TLS 时仍应放在可信内网或 TLS 反向代理之后。
 - 安全响应头包含严格 CSP、`X-Frame-Options: DENY`、`nosniff`、`no-referrer`，HTTPS 下额外包含 `Strict-Transport-Security`。
-- 不提供 Web 终端、Shell、任意命令执行、备份或恢复入口。
+- 不提供 Web 终端执行、Shell、任意命令执行、备份或恢复入口；终端页只生成并复制代理命令。
 
 ## 10. 当前未覆盖
 

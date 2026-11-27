@@ -1,4 +1,4 @@
-import { icon, iconSprite } from './assets/icons.js?v=overview-refresh-9';
+import { icon, iconSprite } from './assets/icons.js?v=terminal-access-1';
 import {
   api,
   formatBytes,
@@ -7,7 +7,7 @@ import {
   formatLogTime,
   formatRate,
   formatUptime,
-} from './assets/api.js?v=overview-refresh-9';
+} from './assets/api.js?v=terminal-access-1';
 
 const VIEW_META = {
   overview: { label: '总览', eyebrow: 'OVERVIEW', icon: 'dashboard' },
@@ -18,6 +18,7 @@ const VIEW_META = {
   rulesets: { label: '规则集', eyebrow: 'RULE SETS', icon: 'rules' },
   observability: { label: '观测', eyebrow: 'OBSERVABILITY', icon: 'activity' },
   logs: { label: '日志', eyebrow: 'STREAMING LOGS', icon: 'terminal' },
+  terminal: { label: '终端', eyebrow: 'TERMINAL ACCESS', icon: 'terminal' },
   settings: { label: '设置', eyebrow: 'SETTINGS', icon: 'settings' },
 };
 
@@ -61,6 +62,10 @@ const state = {
   ruleSets: [],
   connections: [],
   logs: [],
+  terminal: null,
+  terminalFamily: 'ipv4',
+  terminalLoading: false,
+  terminalError: '',
   overview: { stats: [], health: [], quickActions: [] },
   dnsProfile: { strategy: 'prefer_ipv4', cache: true, slots: [] },
   kernel: { version: '', revision: '—', uptime: '—', startedAt: '—', mode: 'rules', state: 'stopped', kind: 'sing-box' },
@@ -72,7 +77,7 @@ const state = {
     requestLog: true,
     autoRefresh: true,
     subscriptionMaxAttempts: 3,
-    subscriptionConflictPolicy: 'keep_local',
+    subscriptionConflictPolicy: 'follow_remote',
     compactTable: false,
   },
 };
@@ -236,7 +241,7 @@ function applySnapshot(snapshot) {
     authRequired: Boolean(state.auth.initialized),
     autoRefresh: settingEnabled(snapshot.settings, 'autoRefresh', true),
     subscriptionMaxAttempts: Math.max(1, Number(snapshot.settings?.subscriptionMaxAttempts) || 3),
-    subscriptionConflictPolicy: snapshot.settings?.subscriptionConflictPolicy === 'follow_remote' ? 'follow_remote' : 'keep_local',
+    subscriptionConflictPolicy: snapshot.settings?.subscriptionConflictPolicy === 'keep_local' ? 'keep_local' : 'follow_remote',
     accessControl: settingEnabled(snapshot.settings, 'accessControl', true),
     dnsCache: snapshot.dns?.cache ?? true,
     requestLog: settingEnabled(snapshot.settings, 'requestLog', true),
@@ -271,6 +276,22 @@ async function refreshSnapshot({ rerender = true, quiet = true } = {}) {
   return refreshInFlight;
 }
 
+async function loadTerminal(refresh = false) {
+  if (state.terminalLoading) return;
+  state.terminalLoading = true;
+  state.terminalError = '';
+  if (state.view === 'terminal') render(true);
+  try {
+    state.terminal = refresh ? await api.terminal.refresh() : await api.terminal.get();
+    terminalSelectedEndpoint();
+  } catch (error) {
+    state.terminalError = error.hint || error.message || '无法读取终端代理地址';
+  } finally {
+    state.terminalLoading = false;
+    if (state.view === 'terminal') render(true);
+  }
+}
+
 function scheduleSnapshotRefresh() {
   window.clearTimeout(refreshTimer);
   refreshTimer = window.setTimeout(() => {
@@ -301,7 +322,6 @@ function syncChrome() {
     statusPair.innerHTML = `<span class="status-pill ${running ? 'is-success' : 'is-muted'}"><span class="status-dot ${running ? 'is-online' : 'is-idle'}"></span>Kernel · ${escapeHtml(stateLabel)}</span><span class="status-pill is-muted"><span data-icon="route"></span>${escapeHtml(String(state.routeMode).toUpperCase())}</span>`;
     hydrateStaticIcons(statusPair);
   }
-  syncSidebarStatus();
   const counts = {
     inbounds: state.inbounds.length,
     egress: state.nodes.length,
@@ -324,17 +344,6 @@ function syncChrome() {
   });
   const alertDot = document.querySelector('.has-badge .badge-dot');
   if (alertDot) alertDot.hidden = !state.logs.some((item) => item.level === 'warn' || item.level === 'error');
-}
-
-function syncSidebarStatus() {
-  const sidebarStatus = document.querySelector('[data-sidebar-status]');
-  if (!sidebarStatus) return;
-  sidebarStatus.querySelector('.status-dot')?.classList.toggle('is-online', state.sseConnected);
-  sidebarStatus.querySelector('.status-dot')?.classList.toggle('is-idle', !state.sseConnected);
-  const label = sidebarStatus.querySelector('[data-sidebar-status-label]');
-  const clock = formatClock(new Date());
-  if (label) label.textContent = `${state.sseConnected ? 'LIVE' : '重连中'} · ${clock}`;
-  sidebarStatus.title = state.sseConnected ? '控制面实时事件已连接，本地时间每秒刷新' : '控制面实时事件重连中';
 }
 
 function stopEvents() {
@@ -713,8 +722,13 @@ function showToast(title, message = '', iconName = 'check') {
 
 function setView(view, options = {}) {
   const nextView = VIEW_META[view] ? view : 'overview';
+  const previousView = state.view;
   if (options.tab) {
     if (nextView === 'egress') state.egressTab = options.tab;
+  }
+  if (nextView === 'terminal' && previousView !== 'terminal') {
+    state.terminal = null;
+    state.terminalError = '';
   }
   state.view = nextView;
   if (location.hash !== `#${nextView}`) history.replaceState(null, '', `#${nextView}`);
@@ -746,6 +760,7 @@ function render(preserveScroll = false) {
     rulesets: rulesetsView,
     observability: observabilityView,
     logs: logsView,
+    terminal: terminalView,
     settings: settingsView,
   }[state.view];
 
@@ -759,6 +774,9 @@ function render(preserveScroll = false) {
       updateLogRuntimeMetrics();
       if (state.logAutoScroll) scrollLogConsole();
     });
+  }
+  if (state.view === 'terminal' && !state.terminal && !state.terminalLoading && !state.terminalError) {
+    window.queueMicrotask(() => loadTerminal(false));
   }
 }
 
@@ -1128,6 +1146,7 @@ function inboundsView() {
         title: '入口管理',
         description: `管理本机监听入口、透明代理与请求接入策略。当前 ${running} 个入口已启用，内核${kernelRunning ? '运行中' : '未启动'}。`,
         actions: `
+          <button class="btn" data-view="terminal">${icon('terminal')}在终端中使用</button>
           <button class="btn" data-action="refresh-overview">${icon('refresh')}刷新状态</button>
           <button class="btn btn-primary" data-action="new-inbound">${icon('plus')}新增入口</button>
         `,
@@ -1168,6 +1187,175 @@ function inboundsView() {
             `).join('') || '<div class="empty-state"><strong>暂无入口事件</strong><span>入口配置变更会记录在这里</span></div>'}
           </div>
         </article>
+      </div>
+    </section>
+  `;
+}
+
+function terminalFamilyLabel(family) {
+  return family === 'ipv6' ? 'IPv6' : 'IPv4';
+}
+
+function terminalListenLabel(listen) {
+  const host = String(listen?.host || '');
+  const port = Number(listen?.port || 0);
+  if (!host && !port) return '—';
+  const formattedHost = host.includes(':') && !host.startsWith('[') ? `[${host}]` : host;
+  return `${formattedHost}:${port}`;
+}
+
+function terminalSelectedEndpoint() {
+  const endpoints = state.terminal?.endpoints || [];
+  if (!endpoints.length) return null;
+  const selected = endpoints.find((endpoint) => endpoint.family === state.terminalFamily);
+  if (selected?.available) return selected;
+  const available = endpoints.find((endpoint) => endpoint.available);
+  if (available) {
+    state.terminalFamily = available.family;
+    return available;
+  }
+  return selected || endpoints[0];
+}
+
+function terminalFamilyHint(access) {
+  const endpoints = access?.endpoints || [];
+  const available = endpoints.filter((endpoint) => endpoint.available).length;
+  if (endpoints.length > 1) {
+    return `检测到 ${endpoints.length} 个地址族，其中 ${available} 个可用。双栈监听会同时展示 IPv4 与 IPv6，默认优先 IPv4。`;
+  }
+  if (access?.source?.listen?.host === '0.0.0.0') {
+    return '当前仅监听 IPv4 通配地址，代理地址取本机默认路由的 IPv4 出口地址。';
+  }
+  return '代理命令使用当前检测到的地址；网络或路由变化后可点击“重新检测地址”。';
+}
+
+function terminalCommandCard(command) {
+  return `
+    <article class="terminal-command-card">
+      <div class="terminal-command-head">
+        <span class="terminal-command-label">${escapeHtml(command.label)}</span>
+        <button class="btn btn-sm" data-action="copy-terminal-command" data-command-id="${escapeHtml(command.id)}">${icon('copy')}复制</button>
+      </div>
+      <pre class="terminal-command-code"><code>${escapeHtml(command.command)}</code></pre>
+    </article>
+  `;
+}
+
+function terminalEndpointPanel(endpoint) {
+  if (!endpoint) {
+    return '<div class="empty-state"><span class="empty-icon">' + icon('terminal') + '</span><strong>没有可用的代理地址</strong><span>检查 Mixed 监听地址与本机默认路由后重新检测</span></div>';
+  }
+  const available = Boolean(endpoint.available);
+  return `
+    <article class="terminal-endpoint ${available ? '' : 'is-unavailable'}">
+      <div class="terminal-endpoint-head">
+        <div class="terminal-endpoint-copy">
+          <span>${terminalFamilyLabel(endpoint.family)} 代理地址</span>
+          <code class="terminal-endpoint-url">${escapeHtml(endpoint.url || '—')}</code>
+        </div>
+        <span class="tag ${available ? 'is-mint' : 'is-amber'}">${available ? '可用' : '不可用'}</span>
+      </div>
+      ${available
+        ? `<div class="terminal-command-grid">${(endpoint.commands || []).map(terminalCommandCard).join('')}</div>`
+        : `<p class="terminal-endpoint-reason">${escapeHtml(endpoint.reason || '当前地址族没有可用的出口地址')}</p>`}
+    </article>
+  `;
+}
+
+function terminalView() {
+  const access = state.terminal;
+  const actions = `<button class="btn" data-action="refresh-terminal" ${state.terminalLoading ? 'disabled' : ''}>${icon('refresh')}${state.terminalLoading ? '检测中…' : '重新检测地址'}</button>`;
+  const head = pageHead({
+    eyebrow: 'TERMINAL ACCESS',
+    title: '应用到终端',
+    description: '将当前 Mixed 入口转换为 HTTP / HTTPS 代理命令。页面只生成可复制命令，不会执行任何 Shell 或系统命令。',
+    actions,
+  });
+  if (!access) {
+    const failed = Boolean(state.terminalError);
+    return `
+      <section class="page terminal-page">
+        ${head}
+        <article class="card">
+          <div class="empty-state">
+            <span class="empty-icon">${icon(failed ? 'alert' : 'terminal')}</span>
+            <strong>${failed ? '读取终端代理地址失败' : '正在读取终端代理地址'}</strong>
+            <span>${escapeHtml(failed ? state.terminalError : '正在检测 Mixed 监听地址与默认路由出口')}</span>
+            ${failed ? `<button class="btn btn-primary" data-action="refresh-terminal">${icon('refresh')}重试</button>` : ''}
+          </div>
+        </article>
+      </section>
+    `;
+  }
+  if (!access.configured) {
+    return `
+      <section class="page terminal-page">
+        ${head}
+        <article class="card">
+          <div class="empty-state">
+            <span class="empty-icon">${icon('inbound')}</span>
+            <strong>还没有可用的 Mixed 入口</strong>
+            <span>${escapeHtml(access.error || '启用 Mixed 入口并配置监听地址后，这里会生成终端代理命令。')}</span>
+            <button class="btn btn-primary" data-view="inbounds">${icon('inbound')}前往入口设置</button>
+          </div>
+        </article>
+      </section>
+    `;
+  }
+  const endpoints = access.endpoints || [];
+  const endpoint = terminalSelectedEndpoint();
+  const selectedFamily = endpoint?.family || state.terminalFamily;
+  const available = endpoints.filter((item) => item.available).length;
+  const source = access.source || {};
+  const tabs = endpoints.map((item) => {
+    const active = item.family === selectedFamily;
+    const detail = item.available ? item.url : (item.reason || '当前地址族不可用');
+    return `
+      <button class="terminal-tab ${active ? 'is-active' : ''}" data-action="terminal-family" data-family="${escapeHtml(item.family)}" role="tab" aria-selected="${active}">
+        <span class="status-dot ${item.available ? 'is-online' : 'is-error'}"></span>
+        <span class="terminal-tab-copy">
+          <strong>${terminalFamilyLabel(item.family)}</strong>
+          <span title="${escapeHtml(detail)}">${escapeHtml(detail)}</span>
+        </span>
+      </button>
+    `;
+  }).join('');
+  return `
+    <section class="page terminal-page">
+      ${head}
+      <article class="card terminal-summary">
+        <span class="terminal-summary-icon">${icon('terminal')}</span>
+        <div class="terminal-summary-copy">
+          <h2>${escapeHtml(source.name || 'Mixed 入口')}</h2>
+          <p>监听 <code>${escapeHtml(terminalListenLabel(source.listen))}</code> · 检测于 ${escapeHtml(access.checked_at ? formatDateTime(access.checked_at) : '—')}</p>
+        </div>
+        <div class="terminal-summary-meta">
+          <span class="tag ${available ? 'is-mint' : 'is-amber'}">${available} / ${endpoints.length} 个地址可用</span>
+          ${access.cache_expires_at ? `<span class="tag is-solid">缓存至 ${escapeHtml(formatDateTime(access.cache_expires_at))}</span>` : ''}
+        </div>
+      </article>
+      ${access.error ? `<div class="terminal-alert">${icon('alert')}<span>${escapeHtml(access.error)}</span></div>` : ''}
+      <div class="terminal-main-grid">
+        <article class="card terminal-access-card">
+          <div class="card-head">
+            <div class="card-head-copy"><h2>代理命令</h2><p>选择地址族后复制对应终端的命令</p></div>
+            <span class="tag is-sky">HTTP · HTTPS</span>
+          </div>
+          <div class="terminal-tabs" role="tablist" aria-label="代理地址族">${tabs}</div>
+          ${terminalEndpointPanel(endpoint)}
+          <div class="terminal-family-hint">${icon('alert')}<span>${escapeHtml(terminalFamilyHint(access))}</span></div>
+        </article>
+        <aside class="card terminal-notes">
+          <div class="card-head">
+            <div class="card-head-copy"><h2>使用说明</h2><p>命令只写入剪贴板，不触碰系统</p></div>
+          </div>
+          <div class="terminal-note-list">
+            <div><span>01</span><p><strong>仅当前会话</strong>环境变量只在执行命令的终端窗口内生效。</p></div>
+            <div><span>02</span><p><strong>同时设置 HTTP / HTTPS</strong>兼容大小写变量名，覆盖常见 CLI 工具。</p></div>
+            <div><span>03</span><p><strong>按平台选择</strong>Bash / Zsh、Fish、PowerShell 与 CMD 命令分开生成。</p></div>
+          </div>
+          <div class="terminal-safety">${icon('shield')}<span>BOXD 不会自动执行这些命令，也不会读取终端历史。</span></div>
+        </aside>
       </div>
     </section>
   `;
@@ -2969,6 +3157,26 @@ async function handleAction(actionEl) {
     case 'refresh-overview':
       refreshSnapshot({ rerender: true, quiet: false }).then(() => showToast('数据已刷新', '已读取控制面最新快照')).catch(() => {});
       break;
+    case 'refresh-terminal':
+      await loadTerminal(true);
+      if (state.terminalError) showToast('重新检测失败', state.terminalError, 'alert');
+      else showToast('终端地址已重新检测', 'IPv4 / IPv6 默认路由出口已更新', 'refresh');
+      break;
+    case 'terminal-family':
+      state.terminalFamily = actionEl.dataset.family === 'ipv6' ? 'ipv6' : 'ipv4';
+      render(true);
+      break;
+    case 'copy-terminal-command': {
+      const endpoint = terminalSelectedEndpoint();
+      const command = endpoint?.commands?.find((item) => item.id === actionEl.dataset.commandId);
+      if (!command) {
+        showToast('命令不可用', '请重新检测地址后再试', 'alert');
+        break;
+      }
+      const copied = await copyTextToClipboard(command.command);
+      showToast(copied ? `${command.label} 命令已复制` : '复制失败', copied ? '粘贴到终端执行即可' : '浏览器未授予剪贴板权限', copied ? 'copy' : 'alert');
+      break;
+    }
     case 'start-kernel':
       if (actionEl.disabled) break;
       actionEl.disabled = true;
@@ -3590,6 +3798,10 @@ document.getElementById('sidebar-backdrop').addEventListener('click', () => {
 window.addEventListener('hashchange', () => {
   const view = location.hash.slice(1);
   if (VIEW_META[view] && view !== state.view) {
+    if (view === 'terminal') {
+      state.terminal = null;
+      state.terminalError = '';
+    }
     state.view = view;
     render(false);
   }
@@ -3603,8 +3815,6 @@ document.getElementById('icon-sprite').innerHTML = iconSprite();
 hydrateStaticIcons();
 applyTheme(state.themeChoice, true);
 boot();
-window.setInterval(syncSidebarStatus, 1000);
-
 window.addEventListener('boxd:unauthorized', () => {
   stopEvents();
   showAuthScreen('login', '会话已失效，请重新登录');

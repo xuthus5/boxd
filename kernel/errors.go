@@ -1,6 +1,9 @@
 package kernel
 
-import "fmt"
+import (
+	"fmt"
+	"strings"
+)
 
 // ErrorCode is a stable machine-readable error identifier.
 type ErrorCode string
@@ -35,13 +38,21 @@ func (e *Error) Error() string {
 	if e == nil {
 		return ""
 	}
-	if e.Message != "" {
-		return e.Message
+	message := e.Message
+	if message == "" {
+		if e.Err != nil {
+			return e.Err.Error()
+		}
+		return string(e.Code)
 	}
-	if e.Err != nil {
-		return e.Err.Error()
+	if e.Err == nil {
+		return message
 	}
-	return string(e.Code)
+	cause := e.Err.Error()
+	if cause == "" || cause == message || strings.Contains(message, cause) {
+		return message
+	}
+	return message + ": " + cause
 }
 
 func (e *Error) Unwrap() error {

@@ -1,12 +1,22 @@
 package httpapi
 
 import (
+	"errors"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/xuthus5/boxd/control"
 	"github.com/xuthus5/boxd/kernel"
 )
+
+func TestKernelErrorViewIncludesUnderlyingCause(t *testing.T) {
+	err := kernel.WrapError(kernel.ErrCodeInternal, "driver.singbox.start", "start sing-box instance", errors.New("bind: address already in use"))
+	view := makeKernelErrorView(err)
+	if view == nil || !strings.Contains(view.Message, "bind: address already in use") {
+		t.Fatalf("kernel error view = %+v", view)
+	}
+}
 
 func TestMakeTrafficViewReportsAvailability(t *testing.T) {
 	now := time.Date(2026, 11, 24, 10, 0, 0, 0, time.UTC)

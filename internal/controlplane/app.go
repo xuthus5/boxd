@@ -25,6 +25,7 @@ type App struct {
 	observability control.ObservabilityAPI
 	activityLogs  control.ActivityLogAPI
 	audit         control.AuditAPI
+	terminal      control.TerminalAPI
 }
 
 var _ control.Application = (*App)(nil)
@@ -71,11 +72,12 @@ func NewWithDependencies(kernelManager kernel.Manager, configStore kernel.Config
 	dns.SetAuditor(audit)
 	dns.SetProber(dependencies.DNSProber)
 	activityLogs := NewActivityService(0)
+	inboundService := NewInboundService(profileService)
 	return &App{
 		kernel:        kernelService,
 		config:        configService,
 		setup:         NewSetupService(profileService, kernelManager),
-		inbounds:      NewInboundService(profileService),
+		inbounds:      inboundService,
 		egress:        NewEgressService(profileService, kernelManager),
 		subscriptions: subscriptions,
 		scheduler:     NewSchedulerService(subscriptions, SchedulerOptions{Settings: settingsService}),
@@ -88,6 +90,7 @@ func NewWithDependencies(kernelManager kernel.Manager, configStore kernel.Config
 		observability: NewObservabilityService(kernelManager, profileService),
 		activityLogs:  activityLogs,
 		audit:         audit,
+		terminal:      NewTerminalService(inboundService),
 	}
 }
 
@@ -107,3 +110,4 @@ func (a *App) Settings() control.SettingsAPI           { return a.settings }
 func (a *App) Observability() control.ObservabilityAPI { return a.observability }
 func (a *App) ActivityLogs() control.ActivityLogAPI    { return a.activityLogs }
 func (a *App) Audit() control.AuditAPI                 { return a.audit }
+func (a *App) Terminal() control.TerminalAPI           { return a.terminal }

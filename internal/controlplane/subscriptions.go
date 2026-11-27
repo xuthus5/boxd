@@ -61,6 +61,9 @@ func (s *SubscriptionService) Save(ctx context.Context, subscription control.Sub
 	state, err := s.profile.update(ctx, "subscriptions.save", func(state *control.DesiredState) error {
 		for index := range state.Subscriptions {
 			if state.Subscriptions[index].ID == subscription.ID {
+				if strings.TrimSpace(state.Subscriptions[index].URL) == strings.TrimSpace(subscription.URL) {
+					subscription.ExcludedNodeIDs = state.Subscriptions[index].ExcludedNodeIDs
+				}
 				state.Subscriptions[index] = subscription
 				return nil
 			}
@@ -91,6 +94,9 @@ func (s *SubscriptionService) Patch(ctx context.Context, id string, patch contro
 				subscription.Name = *patch.Name
 			}
 			if patch.URL != nil {
+				if strings.TrimSpace(subscription.URL) != strings.TrimSpace(*patch.URL) {
+					subscription.ExcludedNodeIDs = nil
+				}
 				subscription.URL = *patch.URL
 			}
 			if patch.IntervalSeconds != nil {
@@ -207,14 +213,32 @@ func (s *SubscriptionService) Refresh(ctx context.Context, id string) (control.S
 		if result.LastModified != "" {
 			updated.LastModified = result.LastModified
 		}
+		if !keepLocal {
+			updated.ExcludedNodeIDs = nil
+		}
 		state.Subscriptions[subscriptionIndex] = updated
 		refresh.Subscription = updated
 		if result.NotModified {
 			return nil
 		}
 
+		remoteNodes := parsed
+		if keepLocal && len(updated.ExcludedNodeIDs) > 0 {
+			excluded := make(map[string]struct{}, len(updated.ExcludedNodeIDs))
+			for _, nodeID := range updated.ExcludedNodeIDs {
+				excluded[nodeID] = struct{}{}
+			}
+			remoteNodes = make([]control.Node, 0, len(parsed))
+			for _, node := range parsed {
+				if _, skip := excluded[node.ID]; skip {
+					continue
+				}
+				remoteNodes = append(remoteNodes, node)
+			}
+		}
+
 		previous := make(map[string]control.Node)
-		remaining := make([]control.Node, 0, len(state.Nodes)+len(parsed))
+		remaining := make([]control.Node, 0, len(state.Nodes)+len(remoteNodes))
 		for _, node := range state.Nodes {
 			if node.SubscriptionID == id {
 				previous[node.ID] = node
@@ -222,7 +246,7 @@ func (s *SubscriptionService) Refresh(ctx context.Context, id string) (control.S
 			}
 			remaining = append(remaining, node)
 		}
-		for _, node := range parsed {
+		for _, node := range remoteNodes {
 			if _, exists := previous[node.ID]; exists {
 				refresh.Updated++
 			} else {
@@ -238,7 +262,7 @@ func (s *SubscriptionService) Refresh(ctx context.Context, id string) (control.S
 		} else {
 			refresh.Removed = len(previous)
 		}
-		state.Nodes = append(remaining, parsed...)
+		state.Nodes = append(remaining, remoteNodes...)
 		return nil
 	})
 	if err != nil {
@@ -249,13 +273,13 @@ func (s *SubscriptionService) Refresh(ctx context.Context, id string) (control.S
 
 func (s *SubscriptionService) keepLocalNodes(ctx context.Context) bool {
 	if s.settings == nil {
-		return true
+		return false
 	}
 	setting, found, err := s.settings.Get(ctx, control.SettingSubscriptionConflictPolicy)
 	if err != nil || !found {
-		return true
+		return false
 	}
-	return !strings.EqualFold(strings.TrimSpace(setting.Value), control.SubscriptionConflictFollowRemote)
+	return strings.EqualFold(strings.TrimSpace(setting.Value), control.SubscriptionConflictKeepLocal)
 }
 
 func (s *SubscriptionService) RefreshAll(ctx context.Context) ([]control.SubscriptionRefreshResult, error) {
@@ -298,6 +322,50 @@ func normalizeSubscriptionNodes(subscriptionID string, nodes []control.Node) []c
 		return result[i].Name < result[j].Name
 	})
 	return result
+}
+
+func markSubscriptionNodeExcluded(subscriptions []control.Subscription, subscriptionID, nodeID string) {
+	subscriptionID = strings.TrimSpace(subscriptionID)
+	nodeID = strings.TrimSpace(nodeID)
+	if subscriptionID == "" || nodeID == "" {
+		return
+	}
+	for index := range subscriptions {
+		if subscriptions[index].ID != subscriptionID {
+			continue
+		}
+		for _, excludedID := range subscriptions[index].ExcludedNodeIDs {
+			if excludedID == nodeID {
+				return
+			}
+		}
+		subscriptions[index].ExcludedNodeIDs = append(subscriptions[index].ExcludedNodeIDs, nodeID)
+		return
+	}
+}
+
+func clearSubscriptionNodeExclusion(subscriptions []control.Subscription, subscriptionID, nodeID string) {
+	subscriptionID = strings.TrimSpace(subscriptionID)
+	nodeID = strings.TrimSpace(nodeID)
+	if subscriptionID == "" || nodeID == "" {
+		return
+	}
+	for index := range subscriptions {
+		if subscriptions[index].ID != subscriptionID {
+			continue
+		}
+		remaining := subscriptions[index].ExcludedNodeIDs[:0]
+		for _, excludedID := range subscriptions[index].ExcludedNodeIDs {
+			if excludedID != nodeID {
+				remaining = append(remaining, excludedID)
+			}
+		}
+		if len(remaining) == 0 {
+			remaining = nil
+		}
+		subscriptions[index].ExcludedNodeIDs = remaining
+		return
+	}
 }
 
 func wrapDownloadError(op string, err error) error {

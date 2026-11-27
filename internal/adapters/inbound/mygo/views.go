@@ -27,16 +27,16 @@ func (c *Controller) View(ctx *ui.Context) {
 		bar := ctx.TitleBar()
 		if bar.Height > 0 || bar.Bottom > 0 {
 			ui.Row(ctx).Height(max(bar.Height, 38)).FillWidth().Padding(0, bar.Right+18, 0, bar.Left+18).
-				Background(p.Background).DragWindow().AlignItems(ui.Center).Children(func() {
+				Background(p.Background).DragWindow().AlignItems(ui.Center).Shrink(0).Children(func() {
 				ui.Row(ctx).Gap(8).AlignItems(ui.Center).Children(func() {
 					ui.Text(ctx, "BOXD").FontSize(11).FontWeight(700).TextColor(p.TextMuted).SingleLine()
 					ui.Text(ctx, "DESKTOP").FontSize(8.5).FontWeight(650).TextColor(p.TextFaint).SingleLine()
 				})
 			})
 		}
-		ui.Row(ctx).Fill().AlignItems(ui.Stretch).Children(func() {
+		ui.Row(ctx).Grow(1).FillWidth().MinHeight(0).AlignItems(ui.Stretch).Children(func() {
 			c.sidebar(ctx, narrow)
-			ui.Column(ctx).Grow(1).MinWidth(0).Children(func() {
+			ui.Column(ctx).Grow(1).FillHeight().MinWidth(0).MinHeight(0).Children(func() {
 				c.header(ctx)
 				if c.notice != "" {
 					c.noticeBanner(ctx)
@@ -80,51 +80,50 @@ func (c *Controller) sidebar(ctx *ui.Context, narrow bool) {
 		ui.Box(ctx).Height(10)
 		ui.Column(ctx).Grow(1).Gap(3).Children(func() {
 			for _, item := range navigation {
-				selected := c.page == item.ID
-				button := ui.ButtonBase(ctx).Key("nav-"+item.ID).Label(item.Label).Height(itemHeight).
-					Padding(0, 11).Radius(10).Gap(11).AlignItems(ui.Center).Tooltip(item.Label)
-				if selected {
-					button.Background(p.AccentSoft).Border(1, p.Accent.Alpha(0.18)).TextColor(p.Accent)
-				} else {
-					button.TextColor(p.TextMuted)
+				if item.ID == pageTerminal {
+					continue
 				}
-				button.Children(func() {
-					iconColor := p.TextMuted
-					if selected {
-						iconColor = p.Accent
-					}
-					ui.Icon(ctx, navIcon(item.ID)).FontSize(18).TextColor(iconColor)
-					if !narrow {
-						ui.Text(ctx, item.Label).FontSize(13).FontWeight(func() int {
-							if selected {
-								return 650
-							}
-							return 550
-						}()).TextColor(iconColor).SingleLine().Grow(1)
-					}
-				})
-				if button.Clicked() {
-					c.show(item.ID)
-				}
+				c.sidebarNavButton(ctx, item, narrow, itemHeight)
 			}
 		})
-		ui.Column(ctx).Gap(5).Padding(0, 4).Children(func() {
-			if narrow {
-				ui.Text(ctx, compactVersion(c.version())).FontSize(9).TextColor(p.TextFaint).TextAlign(ui.Center).
-					SingleLine().Tooltip("BOXD " + c.version())
-				return
+		ui.Box(ctx).FillWidth().Height(1).Background(p.BorderSoft)
+		for _, item := range navigation {
+			if item.ID == pageTerminal {
+				c.sidebarNavButton(ctx, item, narrow, itemHeight)
+				break
 			}
-			ui.Row(ctx).FillWidth().AlignItems(ui.Center).Gap(7).Children(func() {
-				ui.Box(ctx).Size(6, 6).Radius(6).Background(p.Success)
-				ui.Text(ctx, "本地控制面在线").FontSize(10.5).FontWeight(600).TextColor(p.TextMuted).SingleLine()
-			})
-			ui.Row(ctx).FillWidth().AlignItems(ui.Center).Children(func() {
-				ui.Text(ctx, c.clock.Now().Local().Format("2006-01-02 15:04:05")).FontSize(9.5).
-					Font("monospace").TextColor(p.TextFaint).Grow(1).SingleLine()
-				ui.Text(ctx, compactVersion(c.version())).FontSize(9.5).TextColor(p.TextFaint).SingleLine()
-			})
-		})
+		}
 	})
+}
+
+func (c *Controller) sidebarNavButton(ctx *ui.Context, item navItem, narrow bool, itemHeight float32) {
+	p := c.colors()
+	selected := c.page == item.ID
+	button := ui.ButtonBase(ctx).Key("nav-"+item.ID).Label(item.Label).Height(itemHeight).
+		Padding(0, 11).Radius(10).Gap(11).AlignItems(ui.Center).Tooltip(item.Label)
+	if selected {
+		button.Background(p.AccentSoft).Border(1, p.Accent.Alpha(0.18)).TextColor(p.Accent)
+	} else {
+		button.TextColor(p.TextMuted)
+	}
+	button.Children(func() {
+		iconColor := p.TextMuted
+		if selected {
+			iconColor = p.Accent
+		}
+		ui.Icon(ctx, navIcon(item.ID)).FontSize(18).TextColor(iconColor)
+		if !narrow {
+			ui.Text(ctx, item.Label).FontSize(13).FontWeight(func() int {
+				if selected {
+					return 650
+				}
+				return 550
+			}()).TextColor(iconColor).SingleLine().Grow(1)
+		}
+	})
+	if button.Clicked() {
+		c.show(item.ID)
+	}
 }
 
 func (c *Controller) sidebarWidth() float32 {
@@ -224,6 +223,10 @@ func (c *Controller) pageHeaderActions(ctx *ui.Context) {
 		if c.dangerAction(ctx, "关闭全部").Disabled(!enabled).Clicked() {
 			c.closeAllConnections()
 		}
+	case pageTerminal:
+		if c.labeledAction(ctx, iconRefresh, "重新检测地址", false).Clicked() {
+			c.refreshTerminalAccess()
+		}
 	}
 }
 
@@ -290,6 +293,8 @@ func (c *Controller) pageView(ctx *ui.Context) {
 		c.logsPage(ctx)
 	case pageConnections:
 		c.connectionsPage(ctx)
+	case pageTerminal:
+		c.terminalPage(ctx)
 	case pageSettings:
 		c.settingsPage(ctx)
 	case pageAbout:

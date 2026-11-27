@@ -27,7 +27,7 @@
   <a href="#开发与测试">开发与测试</a>
 </p>
 
-> **项目状态**：当前版本已覆盖控制平面、数据平面、Web 控制台和 MyGo 原生桌面客户端。桌面端直接持有一个本地控制面实例，不经过 HTTP 管理端口，也不继承 Web 登录能力；移动宿主、Web Shell、终端执行和备份恢复仍不在范围内。
+> **项目状态**：当前版本已覆盖控制平面、数据平面、Web 控制台和 MyGo 原生桌面客户端。桌面端直接持有一个本地控制面实例，不经过 HTTP 管理端口，也不继承 Web 登录能力；移动宿主、Web Shell、任意终端命令执行和备份恢复仍不在范围内。
 
 > **商用发布基线**：当前 Web 控制台、控制平面、持久化、内核驱动和 API 均连接真实 `boxd` 实例，不包含前端 mock 数据。仓库已提供许可证、OpenAPI 契约、跨浏览器 E2E、无障碍门禁、兼容性矩阵、安全政策和发布检查清单。正式对外提供服务前，部署方仍应完成自身环境的安全审计、容量验证、合规评估和运维预案。
 
@@ -74,6 +74,10 @@ boxd 是一个围绕 [sing-box](https://sing-box.sagernet.org/) 构建的代理�
 | 应用与内核日志 | 移动端总览 |
 |---|---|
 | ![应用与内核日志](docs/images/logs.png) | <img src="docs/images/overview-mobile.png" width="330" alt="移动端总览"> |
+
+### 应用到终端
+
+Web 控制台与原生桌面端都提供「终端」页面：从配置顺序中第一个启用的 Mixed 入口生成 HTTP / HTTPS 代理变量，支持 Bash / Zsh、Fish、PowerShell 和 Command Prompt 四种命令模板，并分别展示 IPv4 / IPv6 地址。`0.0.0.0` 监听使用默认路由的 IPv4 出口地址；`::` 双栈监听同时探测 IPv4 与 IPv6；显式监听地址直接使用配置值。地址结果默认缓存 1 分钟，失败结果短缓存 5 秒，手动重新检测会绕过缓存。页面只复制命令到剪贴板，不执行任何 Shell 或系统命令。
 
 ### 原生桌面端
 
@@ -553,7 +557,7 @@ Web 控制台和 API 的配置事实来源是 SQLite。修改端口、入口、�
 - 反向代理应指向 `http://127.0.0.1:7662`，并保留 `Host`、`X-Forwarded-*` 与 SSE 所需的流式响应设置。
 - systemd 单元已启用 `NoNewPrivileges`、`ProtectSystem=strict`、`ProtectHome`、`RestrictAddressFamilies` 和能力边界；如需调整 TUN 或网络能力，应逐项评估。
 - 节点凭据、订阅令牌和连接凭据在列表视图中脱敏；完整协议参数只在管理员显式打开编辑器时加载。
-- 当前版本不提供 Web Shell、任意命令执行和备份恢复能力；桌面宿主直接使用控制面门面，不继承 Web 管理员口令或 Cookie。
+- 当前版本不提供 Web Shell、任意命令执行和备份恢复能力；「终端」页面只生成可复制代理命令，不启动 Shell。桌面宿主直接使用控制面门面，不继承 Web 管理员口令或 Cookie。
 
 ## REST API 与事件流
 
@@ -583,8 +587,7 @@ make build
 原生桌面端本地运行：
 
 ```bash
-make build-desktop
-./bin/boxd-desktop -data-dir ./tmp-desktop-data
+make run-desktop
 ```
 
 ### 常用命令
@@ -597,6 +600,7 @@ make fmt-check     # 检查 Go 格式
 make ci            # 格式、vet、测试和构建
 make build-desktop # 构建当前平台的 MyGo 桌面端
 make build-desktop-all # 交叉编译 Linux/macOS/Windows 桌面端
+make run-desktop   # 构建并启动当前平台的 MyGo 桌面端
 make engine-version
 ```
 
@@ -698,7 +702,7 @@ systemd 部署需要保留 `CAP_NET_ADMIN`；容器部署需要 `--network host 
 以下能力不在当前范围内：
 
 - 移动应用、WebView 包装层、Wails 或其他上层宿主接入；已交付的桌面客户端不嵌入 Web 页面。
-- Web 终端、Shell 或任意命令执行。
+- Web Shell 或任意终端命令执行；终端页只生成可复制的代理命令，不执行命令。
 - 备份与恢复。
 - 多实例集群编排和跨主机高可用。
 

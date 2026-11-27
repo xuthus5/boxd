@@ -28,7 +28,7 @@ func TestSettingsDraftUsesProductDefaults(t *testing.T) {
 	if got := controller.settingsDraft[control.SettingSubscriptionMaxAttempts]; got != "3" {
 		t.Fatalf("max attempts = %q, want 3", got)
 	}
-	if got := controller.settingsDraft[control.SettingSubscriptionConflictPolicy]; got != control.SubscriptionConflictKeepLocal {
+	if got := controller.settingsDraft[control.SettingSubscriptionConflictPolicy]; got != control.SubscriptionConflictFollowRemote {
 		t.Fatalf("conflict policy = %q", got)
 	}
 	if got := controller.settingsDraft[control.SettingAutoRefresh]; got != "true" {

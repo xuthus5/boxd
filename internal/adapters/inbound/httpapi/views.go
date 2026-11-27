@@ -382,7 +382,7 @@ func makeKernelErrorView(err *kernel.Error) *kernelErrorView {
 	if err == nil {
 		return nil
 	}
-	return &kernelErrorView{Code: err.Code, Op: err.Op, Message: err.Message, Hint: err.Hint, Retryable: err.Retryable, Temporary: err.Temporary}
+	return &kernelErrorView{Code: err.Code, Op: err.Op, Message: err.Error(), Hint: err.Hint, Retryable: err.Retryable, Temporary: err.Temporary}
 }
 
 func makeInboundViews(inbounds []control.InboundProfile, connections []kernel.Connection) []inboundView {
@@ -832,7 +832,7 @@ func makeSettingsMap(settings []control.Setting) map[string]string {
 	defaults := map[string]string{
 		"theme": "light", "autoRefresh": "on", "autoStart": "off", "requestLog": "on",
 		"accessControl": "on", "dnsCache": "on", "compactTable": "off", "runtime-log-level": "info",
-		control.SettingSubscriptionMaxAttempts: "3", control.SettingSubscriptionConflictPolicy: control.SubscriptionConflictKeepLocal,
+		control.SettingSubscriptionMaxAttempts: "3", control.SettingSubscriptionConflictPolicy: control.SubscriptionConflictFollowRemote,
 	}
 	for _, setting := range settings {
 		defaults[setting.Key] = setting.Value

@@ -10,10 +10,15 @@ uses [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) conventions.
 
 - Native MyGo desktop client for Linux, macOS, and Windows with overview,
   inbound listener/TUN editing, subscriptions, nodes, egress groups/chains,
-  routes, DNS, rule sets, streaming logs, connections, settings, and about
+  routes, DNS, rule sets, terminal access, streaming logs, connections, settings, and about
   pages. It runs the control plane in-process, never exposes an HTTP management
   listener or Web login, and supports single-instance startup, tray integration,
   persisted window/theme preferences, and graceful shutdown.
+- Terminal access in both the Web console and native desktop with copy-ready
+  Bash/Zsh, Fish, PowerShell, and Command Prompt HTTP/HTTPS proxy commands.
+  Address discovery supports explicit IPs, IPv4 wildcard default-route lookup,
+  and dual-stack IPv4/IPv6 display for `::` listeners, with a one-minute address
+  cache and a manual refresh path.
 - Control-plane activity log and observation sampling are now transport-neutral
   and shared by Web and desktop ingress; typed patch commands remove handler-side
   merge logic from the HTTP adapter.
@@ -46,6 +51,18 @@ uses [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) conventions.
   matrix, security policy, and release checklist.
 - Apache-2.0 licensing, NOTICE attribution, dependency update automation, and
   release packages that include governance and API documentation.
+
+### Changed
+
+- Subscription synchronization now defaults to the `follow_remote` conflict
+  policy when no setting exists. Local-copy retention requires explicitly
+  selecting `keep_local` in both the Web and native desktop settings.
+
+### Fixed
+
+- Subscription refreshes now remember nodes deleted locally under the
+  `keep_local` conflict policy instead of restoring them as newly discovered
+  remote nodes. Switching to `follow_remote` clears those local exclusions.
 
 ### Security
 

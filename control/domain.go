@@ -131,6 +131,9 @@ type Subscription struct {
 	LastRefreshedAt time.Time `json:"last_refreshed_at,omitempty"`
 	ETag            string    `json:"etag,omitempty"`
 	LastModified    string    `json:"last_modified,omitempty"`
+	// ExcludedNodeIDs remembers subscription nodes deleted locally so a later
+	// keep-local refresh does not treat them as newly added remote nodes.
+	ExcludedNodeIDs []string `json:"excluded_node_ids,omitempty"`
 }
 
 // Node is a single proxy endpoint. Options contains protocol-specific fields

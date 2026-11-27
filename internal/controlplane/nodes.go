@@ -112,6 +112,7 @@ func (s *NodeService) importNodes(ctx context.Context, nodes []control.Node, gro
 			indexByID[node.ID] = index
 		}
 		for _, node := range imported {
+			clearSubscriptionNodeExclusion(state.Subscriptions, node.SubscriptionID, node.ID)
 			if index, exists := indexByID[node.ID]; exists {
 				state.Nodes[index] = node
 				result.Updated++
@@ -197,6 +198,7 @@ func (s *NodeService) Save(ctx context.Context, node control.Node) (control.Node
 		node.ID = id
 	}
 	state, err := s.profile.update(ctx, "nodes.save", func(state *control.DesiredState) error {
+		clearSubscriptionNodeExclusion(state.Subscriptions, node.SubscriptionID, node.ID)
 		for index := range state.Nodes {
 			if state.Nodes[index].ID == node.ID {
 				state.Nodes[index] = node
@@ -223,7 +225,9 @@ func (s *NodeService) Delete(ctx context.Context, id string) error {
 			if state.Nodes[index].ID != id {
 				continue
 			}
+			node := state.Nodes[index]
 			state.Nodes = append(state.Nodes[:index], state.Nodes[index+1:]...)
+			markSubscriptionNodeExcluded(state.Subscriptions, node.SubscriptionID, node.ID)
 			return nil
 		}
 		return notFound("node", id)

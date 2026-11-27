@@ -1,5 +1,6 @@
 BUILD_TAGS ?= with_utls,with_quic
 MODULE := github.com/xuthus5/boxd
+GOEXE := $(shell go env GOEXE)
 GO_PACKAGES := $(shell go list ./... | grep -v '/node_modules/')
 VERSION ?= 0.1.0-dev
 COMMIT ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo unknown)
@@ -9,13 +10,21 @@ LDFLAGS := -s -w \
 	-X $(MODULE)/internal/version.Commit=$(COMMIT) \
 	-X $(MODULE)/internal/version.Date=$(DATE)
 
-.PHONY: build build-desktop build-desktop-all test race vet fmt fmt-check engine-version ci
+DESKTOP_BIN := bin/boxd-desktop$(GOEXE)
+DESKTOP_DATA_DIR ?= ./tmp-desktop-data
+DESKTOP_ARGS ?=
+
+.PHONY: build build-desktop build-desktop-all run-desktop test race vet fmt fmt-check engine-version ci
 
 build:
-	go build -trimpath -tags "$(BUILD_TAGS)" -ldflags "$(LDFLAGS)" -o bin/boxd ./cmd/boxd
+	go build -trimpath -tags "$(BUILD_TAGS)" -ldflags "$(LDFLAGS)" -o bin/boxd$(GOEXE) ./cmd/boxd
 
 build-desktop:
-	go build -trimpath -tags "$(BUILD_TAGS)" -ldflags "$(LDFLAGS)" -o bin/boxd-desktop ./cmd/boxd-desktop
+	go build -trimpath -tags "$(BUILD_TAGS)" -ldflags "$(LDFLAGS)" -o $(DESKTOP_BIN) ./cmd/boxd-desktop
+
+run-desktop: build-desktop
+	@echo "starting $(DESKTOP_BIN) ($(shell go env GOOS)/$(shell go env GOARCH))"
+	@$(DESKTOP_BIN) -data-dir "$(DESKTOP_DATA_DIR)" $(DESKTOP_ARGS)
 
 build-desktop-all:
 	@mkdir -p dist/desktop

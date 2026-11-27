@@ -13,7 +13,11 @@ import (
 
 func (c *Controller) inboundsSettingsSection(ctx *ui.Context) {
 	p := c.colors()
-	c.sectionHeader(ctx, "入口管理", "配置本地监听地址、代理端口与 TUN 接入方式", nil)
+	c.sectionHeader(ctx, "入口管理", "配置本地监听地址、代理端口与 TUN 接入方式", func() {
+		if c.labeledAction(ctx, iconTerminal, "在终端中使用", false).Clicked() {
+			c.show(pageTerminal)
+		}
+	})
 	enabled := 0
 	mixed := control.InboundProfile{}
 	tun := control.InboundProfile{}

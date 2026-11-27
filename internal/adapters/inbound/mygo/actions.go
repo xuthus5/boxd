@@ -213,7 +213,7 @@ func (c *Controller) saveSettings() {
 		control.SettingSubscriptionConflictPolicy: strings.TrimSpace(c.settingsDraft[control.SettingSubscriptionConflictPolicy]),
 	}
 	if values[control.SettingSubscriptionConflictPolicy] == "" {
-		values[control.SettingSubscriptionConflictPolicy] = control.SubscriptionConflictKeepLocal
+		values[control.SettingSubscriptionConflictPolicy] = control.SubscriptionConflictFollowRemote
 	}
 	c.run("保存设置", func(ctx context.Context, app control.Application) error {
 		for key, value := range values {
@@ -269,6 +269,37 @@ func (c *Controller) copyLog(line mergedLog) {
 	mygo.Clipboard.WriteText(text)
 	c.setNotice("日志已复制到剪贴板", false)
 	c.window.Invalidate()
+}
+
+func (c *Controller) copyTerminalCommand(label, command string) {
+	mygo.Clipboard.WriteText(command)
+	c.setNotice(label+" 命令已复制到剪贴板", false)
+	c.invalidate()
+}
+
+func (c *Controller) refreshTerminalAccess() {
+	if c.runtime == nil || c.busy {
+		return
+	}
+	c.busy = true
+	c.setNotice("正在重新检测终端地址…", false)
+	c.invalidate()
+	app := c.runtime.Control
+	go func() {
+		ctx, cancel := context.WithTimeout(c.ctx, 20*time.Second)
+		defer cancel()
+		access, err := app.Terminal().Access(ctx, true)
+		c.window.Update(func() {
+			c.busy = false
+			if err != nil {
+				c.setNotice("重新检测终端地址失败："+err.Error(), true)
+			} else {
+				c.snapshot.Terminal = access
+				c.setNotice("终端地址已重新检测", false)
+			}
+			c.invalidate()
+		})
+	}()
 }
 
 func formatLogForCopy(line mergedLog) string {

@@ -228,7 +228,7 @@ func TestSubscriptionSchedulerHonorsAutoRefreshSetting(t *testing.T) {
 	}
 }
 
-func TestSubscriptionConflictPolicyControlsRemoteRemoval(t *testing.T) {
+func TestSubscriptionRefreshDefaultsToFollowRemote(t *testing.T) {
 	ctx := context.Background()
 	downloader := &recordingDownloader{result: control.DownloadResult{Body: []byte(`{"outbounds":[]}`), ETag: `"v1"`}}
 	parser := &staticSubscriptionParser{nodes: []control.Node{
@@ -250,22 +250,96 @@ func TestSubscriptionConflictPolicyControlsRemoteRemoval(t *testing.T) {
 	}
 	parser.nodes = parser.nodes[:1]
 	refresh, err := application.Subscriptions().Refresh(ctx, subscription.ID)
-	if err != nil || refresh.Removed != 0 {
-		t.Fatalf("keep-local Refresh() = %+v, %v", refresh, err)
+	if err != nil || refresh.Removed != 1 {
+		t.Fatalf("default follow-remote Refresh() = %+v, %v", refresh, err)
+	}
+	nodes, err := application.Nodes().List(ctx, subscription.ID)
+	if err != nil || len(nodes) != 1 {
+		t.Fatalf("default follow-remote nodes = %+v, %v", nodes, err)
+	}
+}
+
+func TestSubscriptionRefreshKeepsLocallyDeletedNodesDeleted(t *testing.T) {
+	ctx := context.Background()
+	downloader := &recordingDownloader{result: control.DownloadResult{Body: []byte(`{"outbounds":[]}`), ETag: `"v1"`}}
+	parser := &staticSubscriptionParser{nodes: []control.Node{
+		{Name: "HK", Protocol: "shadowsocks", Server: "127.0.0.1", Port: 8388},
+		{Name: "JP", Protocol: "trojan", Server: "127.0.0.2", Port: 443},
+	}}
+	application := newApplicationWithDependencies(t, controlplane.Dependencies{
+		Downloader:         downloader,
+		SubscriptionParser: parser,
+	})
+	if _, err := application.Settings().Set(ctx, control.SettingSubscriptionConflictPolicy, control.SubscriptionConflictKeepLocal); err != nil {
+		t.Fatalf("Set(keep local) error = %v", err)
+	}
+	subscription, err := application.Subscriptions().Save(ctx, control.Subscription{
+		Name: "Provider", URL: "https://example.com/subscription", Enabled: true, IntervalSeconds: 3600,
+	})
+	if err != nil {
+		t.Fatalf("Save() error = %v", err)
+	}
+	if _, err := application.Subscriptions().Refresh(ctx, subscription.ID); err != nil {
+		t.Fatalf("first Refresh() error = %v", err)
 	}
 	nodes, err := application.Nodes().List(ctx, subscription.ID)
 	if err != nil || len(nodes) != 2 {
-		t.Fatalf("keep-local nodes = %+v, %v", nodes, err)
+		t.Fatalf("initial nodes = %+v, %v", nodes, err)
 	}
+	deletedID := nodes[0].ID
+	if err := application.Nodes().Delete(ctx, deletedID); err != nil {
+		t.Fatalf("Delete() error = %v", err)
+	}
+	refresh, err := application.Subscriptions().Refresh(ctx, subscription.ID)
+	if err != nil {
+		t.Fatalf("second Refresh() error = %v", err)
+	}
+	if refresh.Added != 0 || refresh.Updated != 1 || refresh.Removed != 0 {
+		t.Fatalf("locally deleted node was re-added: %+v", refresh)
+	}
+	nodes, err = application.Nodes().List(ctx, subscription.ID)
+	if err != nil || len(nodes) != 1 || nodes[0].ID == deletedID {
+		t.Fatalf("nodes after sync = %+v, %v; deleted=%s", nodes, err, deletedID)
+	}
+
+	refresh, err = application.Subscriptions().Refresh(ctx, subscription.ID)
+	if err != nil {
+		t.Fatalf("repeated Refresh() error = %v", err)
+	}
+	if refresh.Added != 0 || refresh.Updated != 1 || refresh.Removed != 0 {
+		t.Fatalf("repeated sync restored the deleted node: %+v", refresh)
+	}
+	nodes, err = application.Nodes().List(ctx, subscription.ID)
+	if err != nil || len(nodes) != 1 || nodes[0].ID == deletedID {
+		t.Fatalf("nodes after repeated sync = %+v, %v; deleted=%s", nodes, err, deletedID)
+	}
+
+	downloader.set(control.DownloadResult{NotModified: true})
+	refresh, err = application.Subscriptions().Refresh(ctx, subscription.ID)
+	if err != nil {
+		t.Fatalf("not-modified Refresh() error = %v", err)
+	}
+	if !refresh.NotModified || refresh.Added != 0 {
+		t.Fatalf("not-modified refresh = %+v", refresh)
+	}
+	nodes, err = application.Nodes().List(ctx, subscription.ID)
+	if err != nil || len(nodes) != 1 || nodes[0].ID == deletedID {
+		t.Fatalf("nodes after not-modified sync = %+v, %v; deleted=%s", nodes, err, deletedID)
+	}
+
 	if _, err := application.Settings().Set(ctx, control.SettingSubscriptionConflictPolicy, control.SubscriptionConflictFollowRemote); err != nil {
 		t.Fatalf("Set(conflict policy) error = %v", err)
 	}
+	downloader.set(control.DownloadResult{Body: []byte(`{}`)})
 	refresh, err = application.Subscriptions().Refresh(ctx, subscription.ID)
-	if err != nil || refresh.Removed != 1 {
-		t.Fatalf("follow-remote Refresh() = %+v, %v", refresh, err)
+	if err != nil {
+		t.Fatalf("follow-remote Refresh() error = %v", err)
+	}
+	if refresh.Added != 1 || refresh.Updated != 1 || refresh.Removed != 0 {
+		t.Fatalf("follow-remote refresh = %+v", refresh)
 	}
 	nodes, err = application.Nodes().List(ctx, subscription.ID)
-	if err != nil || len(nodes) != 1 {
+	if err != nil || len(nodes) != 2 {
 		t.Fatalf("follow-remote nodes = %+v, %v", nodes, err)
 	}
 }

@@ -68,6 +68,7 @@ func normalizeState(state *control.DesiredState) {
 		subscription.URL = strings.TrimSpace(subscription.URL)
 		subscription.ETag = strings.TrimSpace(subscription.ETag)
 		subscription.LastModified = strings.TrimSpace(subscription.LastModified)
+		subscription.ExcludedNodeIDs = normalizeUniqueStrings(subscription.ExcludedNodeIDs)
 	}
 	normalizeRuleSets(&state.RuleSets)
 	ensureBuiltinRuleSets(&state.RuleSets)
@@ -143,6 +144,26 @@ func normalizeStrings(values []string) {
 	for index := range values {
 		values[index] = strings.TrimSpace(values[index])
 	}
+}
+
+func normalizeUniqueStrings(values []string) []string {
+	if len(values) == 0 {
+		return nil
+	}
+	seen := make(map[string]struct{}, len(values))
+	result := make([]string, 0, len(values))
+	for _, value := range values {
+		value = strings.TrimSpace(value)
+		if value == "" {
+			continue
+		}
+		if _, exists := seen[value]; exists {
+			continue
+		}
+		seen[value] = struct{}{}
+		result = append(result, value)
+	}
+	return result
 }
 
 func normalizeDNSProfile(profile *control.DNSProfile) {

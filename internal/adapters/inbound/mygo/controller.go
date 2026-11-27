@@ -27,6 +27,7 @@ const (
 	pageRuleSets      = "rulesets"
 	pageLogs          = "logs"
 	pageConnections   = "connections"
+	pageTerminal      = "terminal"
 	pageSettings      = "settings"
 	pageAbout         = "about"
 
@@ -53,6 +54,7 @@ var navigation = []navItem{
 	{pageRuleSets, "规则集", "规则集", "rulesets", "规则资源的下载、启用与刷新状态"},
 	{pageLogs, "日志", "运行日志", "logs", "应用事件与内核输出统一按时间排列，点击任意行即可复制"},
 	{pageConnections, "连接", "活动连接", "connections", "实时数据来自当前内核连接表"},
+	{pageTerminal, "终端", "应用到终端", "terminal", "复制 Mixed 入口的 HTTP / HTTPS 代理命令"},
 	{pageSettings, "设置", "设置", "settings", "同步、入口、界面与本地数据"},
 	{pageAbout, "关于", "关于 BOXD", "about", "产品版本、开源仓库与更新信息"},
 }
@@ -86,10 +88,11 @@ type Controller struct {
 	deleteID   string
 	deleteName string
 
-	logFilter    int
-	nodeTests    map[string]string
-	nodeTestKind control.NodeTestKind
-	nodeTestURL  string
+	logFilter      int
+	nodeTests      map[string]string
+	nodeTestKind   control.NodeTestKind
+	nodeTestURL    string
+	terminalFamily control.TerminalFamily
 
 	settingsDraft map[string]string
 	lists         map[string]*ui.ListState
@@ -177,20 +180,21 @@ func NewController(loader Loader, options ControllerOptions) *Controller {
 	ctx, cancel := context.WithCancel(context.Background())
 	project := options.Project.WithDefaults()
 	return &Controller{
-		loader:        loader,
-		options:       options,
-		clock:         newClock(),
-		project:       project,
-		update:        updateStatus{state: updateIdle},
-		page:          pageOverview,
-		nodeTests:     make(map[string]string),
-		nodeTestKind:  control.NodeTestKindURL,
-		nodeTestURL:   "https://www.gstatic.com/generate_204",
-		settingsDraft: make(map[string]string),
-		lists:         make(map[string]*ui.ListState),
-		ctx:           ctx,
-		cancel:        cancel,
-		dark:          options.Dark,
+		loader:         loader,
+		options:        options,
+		clock:          newClock(),
+		project:        project,
+		update:         updateStatus{state: updateIdle},
+		page:           pageOverview,
+		nodeTests:      make(map[string]string),
+		nodeTestKind:   control.NodeTestKindURL,
+		nodeTestURL:    "https://www.gstatic.com/generate_204",
+		terminalFamily: control.TerminalFamilyIPv4,
+		settingsDraft:  make(map[string]string),
+		lists:          make(map[string]*ui.ListState),
+		ctx:            ctx,
+		cancel:         cancel,
+		dark:           options.Dark,
 	}
 }
 
@@ -368,7 +372,7 @@ func (c *Controller) syncDrafts() {
 	defaults := map[string]string{
 		control.SettingAutoRefresh:                "true",
 		control.SettingSubscriptionMaxAttempts:    "3",
-		control.SettingSubscriptionConflictPolicy: control.SubscriptionConflictKeepLocal,
+		control.SettingSubscriptionConflictPolicy: control.SubscriptionConflictFollowRemote,
 	}
 	for key, fallback := range defaults {
 		if _, exists := c.settingsDraft[key]; !exists {

@@ -30,6 +30,7 @@ tags:
   - name: Kernel
   - name: Configuration
   - name: Inbounds
+  - name: Terminal
   - name: Egress
   - name: Routing
   - name: DNS
@@ -1316,6 +1317,30 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+  /api/v1/terminal:
+    get:
+      tags: [Terminal]
+      operationId: getTerminalAccess
+      summary: Resolve the enabled Mixed inbound into copy-ready terminal proxy commands
+      responses:
+        '200':
+          description: Terminal proxy endpoints and shell command templates.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TerminalAccess' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/v1/terminal/refresh:
+    post:
+      tags: [Terminal]
+      operationId: refreshTerminalAccess
+      summary: Bypass the address cache and resolve terminal proxy commands again
+      responses:
+        '200':
+          description: Freshly resolved terminal proxy endpoints and shell command templates.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TerminalAccess' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
   /api/v1/events:
     get:
       tags: [Observability, System]
@@ -1899,7 +1924,7 @@ components:
       example:
         autoRefresh: 'on'
         subscriptionMaxAttempts: '3'
-        subscriptionConflictPolicy: keep_local
+        subscriptionConflictPolicy: follow_remote
     Setting:
       type: object
       required: [Key, Value, UpdatedAt]
@@ -1969,6 +1994,53 @@ components:
         chains:
           type: array
           items: { $ref: '#/components/schemas/ChainView' }
+    TerminalFamily:
+      type: string
+      enum: [ipv4, ipv6]
+    TerminalSource:
+      type: object
+      required: [id, name, listen]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        listen:
+          type: object
+          required: [host, port]
+          properties:
+            host: { type: string }
+            port: { type: integer, minimum: 0, maximum: 65535 }
+    TerminalCommand:
+      type: object
+      required: [id, label, command]
+      properties:
+        id: { type: string, enum: [bash, fish, powershell, cmd] }
+        label: { type: string }
+        command: { type: string }
+    TerminalEndpoint:
+      type: object
+      required: [family, host, port, url, available]
+      properties:
+        family: { $ref: '#/components/schemas/TerminalFamily' }
+        host: { type: string }
+        port: { type: integer, minimum: 0, maximum: 65535 }
+        url: { type: string }
+        available: { type: boolean }
+        reason: { type: string }
+        commands:
+          type: array
+          items: { $ref: '#/components/schemas/TerminalCommand' }
+    TerminalAccess:
+      type: object
+      required: [configured, endpoints, checked_at]
+      properties:
+        configured: { type: boolean }
+        source: { $ref: '#/components/schemas/TerminalSource' }
+        endpoints:
+          type: array
+          items: { $ref: '#/components/schemas/TerminalEndpoint' }
+        checked_at: { type: string, format: date-time }
+        cache_expires_at: { type: string, format: date-time }
+        error: { type: string }
     Snapshot:
       type: object
       required: [server_time, revision, kernel, capabilities, scheduler, inbounds, nodes, groups, chains, routes, dns, rulesets, subscriptions, settings, connections, traffic, logs, overview]

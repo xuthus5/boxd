@@ -1,6 +1,7 @@
 package mygo
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -32,6 +33,72 @@ func TestOverviewUsesUnavailablePlaceholders(t *testing.T) {
 	}
 	if !tester.HasText("—") {
 		t.Fatalf("overview dash placeholder missing; texts=%q", tester.Texts())
+	}
+}
+
+func TestOverviewShowsKernelFailureCause(t *testing.T) {
+	controller := newViewTestController(ControllerOptions{})
+	controller.snapshot.Kernel.State = kernel.StateFailed
+	controller.snapshot.Kernel.LastError = kernel.WrapError(
+		kernel.ErrCodeInternal,
+		"driver.singbox.start",
+		"start sing-box instance",
+		errors.New("bind: address already in use"),
+	)
+	tester := ui.NewTester(controller.View, 1320, 860)
+	if !tester.HasText("bind: address already in use") {
+		t.Fatalf("kernel failure cause is hidden; texts=%q", tester.Texts())
+	}
+}
+
+func TestTerminalPageShowsDualStackEndpoints(t *testing.T) {
+	controller := newViewTestController(ControllerOptions{})
+	controller.page = pageTerminal
+	tester := ui.NewTester(controller.View, 1320, 860)
+	for _, text := range []string{"应用到终端", "IPv4", "IPv6", "http://192.0.2.10:1080"} {
+		if !tester.HasText(text) {
+			t.Fatalf("terminal page missing %q; texts=%q", text, tester.Texts())
+		}
+	}
+}
+
+func TestTerminalPageSwitchesAddressFamily(t *testing.T) {
+	controller := newViewTestController(ControllerOptions{})
+	controller.page = pageTerminal
+	tester := ui.NewTester(controller.View, 1320, 860)
+	if err := tester.Click("IPv6"); err != nil {
+		t.Fatalf("click IPv6 endpoint: %v", err)
+	}
+	if controller.terminalFamily != control.TerminalFamilyIPv6 {
+		t.Fatalf("terminal family = %q, want ipv6", controller.terminalFamily)
+	}
+	if !tester.HasText("IPv6 代理地址") || !tester.HasText("http://[2001:db8::10]:1080") {
+		t.Fatalf("IPv6 endpoint not selected; texts=%q", tester.Texts())
+	}
+}
+
+func TestTerminalPageFallsBackToAvailableFamily(t *testing.T) {
+	controller := newViewTestController(ControllerOptions{})
+	controller.snapshot.Terminal.Endpoints[0].Available = false
+	controller.snapshot.Terminal.Endpoints[0].Reason = "没有 IPv4 出口"
+	controller.page = pageTerminal
+	tester := ui.NewTester(controller.View, 1320, 860)
+	if controller.terminalFamily != control.TerminalFamilyIPv6 {
+		t.Fatalf("terminal family = %q, want ipv6 fallback", controller.terminalFamily)
+	}
+	if !tester.HasText("IPv6 代理地址") || !tester.HasText("http://[2001:db8::10]:1080") {
+		t.Fatalf("fallback endpoint not selected; texts=%q", tester.Texts())
+	}
+}
+
+func TestTerminalPageRendersFourCommandTemplates(t *testing.T) {
+	controller := newViewTestController(ControllerOptions{})
+	controller.page = pageTerminal
+	tester := ui.NewTester(controller.View, 1320, 1400)
+	for _, label := range []string{"Bash / Zsh", "Fish", "PowerShell", "Command Prompt"} {
+		if !tester.HasText(label) {
+			t.Fatalf("terminal page missing %q command; texts=%q", label, tester.Texts())
+		}
 	}
 }
 
@@ -104,6 +171,39 @@ func TestNavigationAndNarrowSidebar(t *testing.T) {
 	tester.Frame()
 	if controller.narrow {
 		t.Fatal("sidebar did not expand with the window")
+	}
+}
+
+func TestSidebarTerminalStaysFixedAcrossPages(t *testing.T) {
+	controller := newViewTestController(ControllerOptions{})
+	const width, height = 1320, 860
+	tester := ui.NewTester(controller.View, width, height)
+	tester.SetTitleBar(ui.TitleBar{Height: 38})
+	tester.Frame()
+	var fixed ui.Rect
+	for _, item := range navigation {
+		controller.page = item.ID
+		tester.Frame()
+		terminal, ok := tester.Find("终端")
+		if !ok {
+			t.Fatalf("terminal navigation is missing on %s; texts=%q", item.ID, tester.Texts())
+		}
+		if terminal.Y < 0 || terminal.Y+terminal.H > float32(height) {
+			t.Fatalf("terminal navigation is outside the window on %s: y=%.1f h=%.1f window=%d", item.ID, terminal.Y, terminal.H, height)
+		}
+		if fixed == (ui.Rect{}) {
+			fixed = terminal
+		} else if terminal.Y != fixed.Y || terminal.H != fixed.H {
+			t.Fatalf("terminal navigation moved on %s: got y=%.1f h=%.1f, want y=%.1f h=%.1f", item.ID, terminal.Y, terminal.H, fixed.Y, fixed.H)
+		}
+	}
+	controller.page = pageOverview
+	tester.Frame()
+	if err := tester.Click("终端"); err != nil {
+		t.Fatalf("click terminal navigation: %v", err)
+	}
+	if controller.page != pageTerminal {
+		t.Fatalf("page = %q, want terminal", controller.page)
 	}
 }
 
@@ -221,6 +321,23 @@ func newViewTestController(options ControllerOptions) *Controller {
 			{ID: "mixed", Name: "Mixed", Kind: control.InboundKindMixed, Enabled: true, Listen: control.ListenAddress{Host: "::", Port: 1080}, UDP: true},
 			{ID: "tun", Name: "TUN", Kind: control.InboundKindTun, Enabled: false, Tun: control.TunOptions{Addresses: []string{"172.19.0.1/30"}, MTU: 9000, Stack: "mixed", AutoRoute: true}},
 		},
+		Terminal: control.TerminalAccess{
+			Configured: true,
+			Source:     &control.TerminalSource{ID: "mixed", Name: "Mixed", Listen: control.ListenAddress{Host: "::", Port: 1080}},
+			CheckedAt:  time.Date(2026, 11, 25, 12, 0, 0, 0, time.UTC),
+			Endpoints: []control.TerminalEndpoint{
+				{
+					Family: control.TerminalFamilyIPv4, Host: "192.0.2.10", Port: 1080,
+					URL: "http://192.0.2.10:1080", Available: true,
+					Commands: terminalTestCommands("http://192.0.2.10:1080"),
+				},
+				{
+					Family: control.TerminalFamilyIPv6, Host: "2001:db8::10", Port: 1080,
+					URL: "http://[2001:db8::10]:1080", Available: true,
+					Commands: terminalTestCommands("http://[2001:db8::10]:1080"),
+				},
+			},
+		},
 		Scheduler: control.SchedulerStatus{
 			Running:         true,
 			IntervalSeconds: 60,
@@ -280,4 +397,13 @@ func newViewTestController(options ControllerOptions) *Controller {
 	}
 	controller.snapshot.SettingsByKey = map[string]string{}
 	return controller
+}
+
+func terminalTestCommands(url string) []control.TerminalCommand {
+	return []control.TerminalCommand{
+		{ID: "bash", Label: "Bash / Zsh", Command: `export http_proxy="` + url + `"`},
+		{ID: "fish", Label: "Fish", Command: `set -x http_proxy "` + url + `"`},
+		{ID: "powershell", Label: "PowerShell", Command: `$env:HTTP_PROXY="` + url + `"`},
+		{ID: "cmd", Label: "Command Prompt", Command: `set "http_proxy=` + url + `"`},
+	}
 }

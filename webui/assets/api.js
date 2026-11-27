@@ -118,6 +118,10 @@ export const api = {
   settings: {
     update: (settings) => request('/settings', { method: 'PUT', body: { settings } }),
   },
+  terminal: {
+    get: () => request('/terminal'),
+    refresh: () => request('/terminal/refresh', { method: 'POST' }),
+  },
   connections: {
     close: (id) => request(`/observability/connections/${encodeURIComponent(id)}`, { method: 'DELETE' }),
     closeAll: () => request('/observability/connections', { method: 'DELETE' }),

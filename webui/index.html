@@ -7,7 +7,7 @@
   <meta name="theme-color" content="#f7f8fd">
   <title>Boxd Control · 控制平面</title>
   <link rel="icon" type="image/svg+xml" href="./favicon.svg">
-  <link rel="stylesheet" href="./styles.css?v=log-scroll-copy-11">
+  <link rel="stylesheet" href="./styles.css?v=terminal-access-1">
 </head>
 <body>
   <div id="icon-sprite" class="sprite-root"></div>
@@ -58,11 +58,13 @@
       </nav>
 
       <div class="sidebar-footer">
+        <button class="nav-item sidebar-terminal-nav" data-view="terminal">
+          <span class="nav-icon" data-icon="terminal"></span>
+          <span>终端</span>
+          <span class="nav-hint">CLI</span>
+        </button>
         <div class="sidebar-meta">
-          <span class="sidebar-connection" data-sidebar-status title="控制面实时事件连接状态">
-            <span class="status-dot is-idle"></span>
-            <span data-sidebar-status-label>控制面 · 连接中</span>
-          </span>
+          <span class="sidebar-meta-label">BOXD · LOCAL</span>
           <button class="icon-button subtle" data-action="about" aria-label="关于">?</button>
         </div>
       </div>
@@ -96,6 +98,6 @@
   <div class="toast-region" id="toast-region" aria-live="polite"></div>
   <div class="modal-root" id="modal-root" hidden></div>
 
-  <script type="module" src="./app.js?v=logout-modal-dismiss-13"></script>
+  <script type="module" src="./app.js?v=terminal-access-1"></script>
 </body>
 </html>
