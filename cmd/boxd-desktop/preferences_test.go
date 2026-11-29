@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	desktop "github.com/xuthus5/boxd/internal/adapters/inbound/mygo"
@@ -29,8 +30,10 @@ func TestDesktopPreferencesRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("stat preferences: %v", err)
 	}
-	if mode := info.Mode().Perm(); mode != 0o600 {
-		t.Fatalf("preferences mode = %o, want 600", mode)
+	if runtime.GOOS != "windows" {
+		if mode := info.Mode().Perm(); mode != 0o600 {
+			t.Fatalf("preferences mode = %o, want 600", mode)
+		}
 	}
 }
 

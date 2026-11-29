@@ -1,8 +1,9 @@
 package singbox
 
 import (
-	"bytes"
 	"context"
+	"encoding/json"
+	"path/filepath"
 	"testing"
 
 	"github.com/xuthus5/boxd/kernel"
@@ -21,11 +22,25 @@ func TestInstallDefaultsNormalizesCachePath(t *testing.T) {
 	if err != nil {
 		t.Fatalf("InstallDefaults() error = %v", err)
 	}
-	if result.Format != "json" || result.Revision == "" || !bytes.Contains(result.Body, []byte(workDir)) {
+	if result.Format != "json" || result.Revision == "" {
 		t.Fatalf("InstallDefaults() = %+v", result)
 	}
+	var emitted struct {
+		Experimental struct {
+			CacheFile struct {
+				Path string `json:"path"`
+			} `json:"cache_file"`
+		} `json:"experimental"`
+	}
+	if err := json.Unmarshal(result.Body, &emitted); err != nil {
+		t.Fatalf("decode InstallDefaults() body: %v", err)
+	}
+	expectedCachePath := filepath.Join(workDir, cacheFileName)
+	if emitted.Experimental.CacheFile.Path != expectedCachePath {
+		t.Fatalf("cache path = %q, want %q", emitted.Experimental.CacheFile.Path, expectedCachePath)
+	}
 	cachePath, _ := summary.(map[string]any)["cache_path"].(string)
-	if cachePath == "" || !bytes.Contains(result.Body, []byte(cachePath)) {
+	if cachePath != expectedCachePath {
 		t.Fatalf("defaults summary = %+v", summary)
 	}
 	if _, _, err := engine.InstallDefaults(ctx, document, "unknown"); err == nil {
