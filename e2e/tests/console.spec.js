@@ -150,18 +150,28 @@ test('kernel lifecycle controls are only available on the overview page', async 
   await expect(page.locator('[data-action="start-kernel"], [data-action="stop-kernel"], [data-action="restart-kernel"]')).toHaveCount(0);
 });
 
-test('terminal access page renders mixed-inbound proxy commands and copies them', async ({ page, context }) => {
-  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+test('terminal access page renders mixed-inbound proxy commands and copies them', async ({ page }) => {
   await page.goto('/#terminal');
   await expect(page.getByRole('heading', { name: '应用到终端' })).toBeVisible();
   await expect(page.locator('.terminal-tab')).not.toHaveCount(0);
+  await page.evaluate(() => {
+    window.__boxdCopiedCommand = '';
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: {
+        writeText: async (text) => {
+          window.__boxdCopiedCommand = text;
+        },
+      },
+    });
+  });
   const copyButton = page.locator('[data-action="copy-terminal-command"]').first();
   await expect(copyButton).toBeVisible();
   await copyButton.click();
   await expect(page.locator('.toast').filter({ hasText: '命令已复制' })).toBeVisible();
-  const clipboard = await page.evaluate(() => navigator.clipboard.readText());
-  expect(clipboard).toContain('http_proxy');
-  expect(clipboard).toContain('http://');
+  const copiedCommand = await page.evaluate(() => window.__boxdCopiedCommand);
+  expect(copiedCommand).toContain('http_proxy');
+  expect(copiedCommand).toContain('http://');
 });
 
 test('mobile navigation opens and switches views', async ({ page }, testInfo) => {
