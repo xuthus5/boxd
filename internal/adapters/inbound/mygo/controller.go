@@ -70,15 +70,16 @@ type Controller struct {
 	project  updatecheck.Project
 	update   updateStatus
 
-	page        string
-	loading     bool
-	busy        bool
-	refreshing  bool
-	notice      string
-	noticeErr   bool
-	noticeUntil time.Time
-	narrow      bool
-	dark        bool
+	page          string
+	loading       bool
+	busy          bool
+	refreshing    bool
+	notice        string
+	noticeErr     bool
+	noticeUntil   time.Time
+	narrow        bool
+	dark          bool
+	closeBehavior string
 
 	editorOpen bool
 	editor     editorState
@@ -107,10 +108,12 @@ type Controller struct {
 // deliberately separate from control-plane settings because theme choice is a
 // client concern shared by no other ingress.
 type ControllerOptions struct {
-	Dark          bool
-	OnThemeChange func(bool) error
-	Project       updatecheck.Project
-	UpdateChecker updatecheck.Checker
+	Dark                  bool
+	CloseBehavior         string
+	OnThemeChange         func(bool) error
+	OnCloseBehaviorChange func(string) error
+	Project               updatecheck.Project
+	UpdateChecker         updatecheck.Checker
 }
 
 type editorKind int
@@ -195,6 +198,7 @@ func NewController(loader Loader, options ControllerOptions) *Controller {
 		ctx:            ctx,
 		cancel:         cancel,
 		dark:           options.Dark,
+		closeBehavior:  NormalizeCloseBehavior(options.CloseBehavior),
 	}
 }
 
@@ -452,6 +456,26 @@ func (c *Controller) toggleTheme() {
 	if c.options.OnThemeChange != nil {
 		if err := c.options.OnThemeChange(c.dark); err != nil {
 			c.setNotice("主题偏好保存失败："+err.Error(), true)
+		}
+	}
+	if c.window != nil {
+		c.window.Invalidate()
+	}
+}
+
+func (c *Controller) CloseBehavior() string {
+	return c.closeBehavior
+}
+
+func (c *Controller) setCloseBehavior(behavior string) {
+	behavior = NormalizeCloseBehavior(behavior)
+	if behavior == c.closeBehavior {
+		return
+	}
+	c.closeBehavior = behavior
+	if c.options.OnCloseBehaviorChange != nil {
+		if err := c.options.OnCloseBehaviorChange(behavior); err != nil {
+			c.setNotice("关闭行为偏好保存失败："+err.Error(), true)
 		}
 	}
 	if c.window != nil {

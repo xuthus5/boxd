@@ -28,6 +28,8 @@ not approved until every required item is complete.
 - Container build succeeds for `linux/amd64` and `linux/arm64`.
 - Native desktop cross-builds succeed for Linux, macOS and Windows, and the
   Linux desktop window passes the Xvfb/MyGo automation smoke check.
+- The Windows desktop binary is verified as a GUI-subsystem executable, so it
+  does not open a console window.
 
 ## 3. Manual product acceptance
 
@@ -70,6 +72,8 @@ not approved until every required item is complete.
 - Create and push the version tag from a reviewed commit.
 - Wait for all release and container workflows to complete.
 - Verify GitHub Release assets, checksums, manifest, and GHCR tags.
+- Verify Linux, macOS and Windows desktop binaries are attached to the release
+  and included in `checksums.txt` and `boxd-manifest.json`.
 - Verify the documented installation commands against the published assets.
 - Publish release notes with upgrade, rollback, and known-limit information.
 

@@ -37,6 +37,11 @@ amd64_binary="$(asset_json boxd-linux-amd64)"
 amd64_archive="$(asset_json boxd-linux-amd64.tar.gz)"
 arm64_binary="$(asset_json boxd-linux-arm64)"
 arm64_archive="$(asset_json boxd-linux-arm64.tar.gz)"
+desktop_linux_amd64="$(asset_json boxd-desktop-linux-amd64)"
+desktop_linux_arm64="$(asset_json boxd-desktop-linux-arm64)"
+desktop_darwin_amd64="$(asset_json boxd-desktop-darwin-amd64)"
+desktop_darwin_arm64="$(asset_json boxd-desktop-darwin-arm64)"
+desktop_windows_amd64="$(asset_json boxd-desktop-windows-amd64.exe)"
 
 jq -n \
   --arg version "${version}" \
@@ -49,6 +54,11 @@ jq -n \
   --argjson amd64_archive "${amd64_archive}" \
   --argjson arm64_binary "${arm64_binary}" \
   --argjson arm64_archive "${arm64_archive}" \
+  --argjson desktop_linux_amd64 "${desktop_linux_amd64}" \
+  --argjson desktop_linux_arm64 "${desktop_linux_arm64}" \
+  --argjson desktop_darwin_amd64 "${desktop_darwin_amd64}" \
+  --argjson desktop_darwin_arm64 "${desktop_darwin_arm64}" \
+  --argjson desktop_windows_amd64 "${desktop_windows_amd64}" \
   '{
     schemaVersion: 1,
     version: $version,
@@ -65,6 +75,11 @@ jq -n \
       linux: {
         amd64: {binary: $amd64_binary, archive: $amd64_archive},
         arm64: {binary: $arm64_binary, archive: $arm64_archive}
+      },
+      desktop: {
+        linux: {amd64: $desktop_linux_amd64, arm64: $desktop_linux_arm64},
+        darwin: {amd64: $desktop_darwin_amd64, arm64: $desktop_darwin_arm64},
+        windows: {amd64: $desktop_windows_amd64}
       }
     }
   }' > "${assets_dir}/boxd-manifest.json"
@@ -77,4 +92,9 @@ jq -e '
   and (.assets.linux.amd64.archive.sha256 | length == 64)
   and (.assets.linux.arm64.binary.sha256 | length == 64)
   and (.assets.linux.arm64.archive.sha256 | length == 64)
+  and (.assets.desktop.linux.amd64.sha256 | length == 64)
+  and (.assets.desktop.linux.arm64.sha256 | length == 64)
+  and (.assets.desktop.darwin.amd64.sha256 | length == 64)
+  and (.assets.desktop.darwin.arm64.sha256 | length == 64)
+  and (.assets.desktop.windows.amd64.sha256 | length == 64)
 ' "${assets_dir}/boxd-manifest.json" >/dev/null

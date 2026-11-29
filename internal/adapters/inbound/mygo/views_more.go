@@ -628,6 +628,28 @@ func (c *Controller) settingsPage(ctx *ui.Context) {
 				}
 			})
 			c.sectionDivider(ctx)
+			c.sectionHeader(ctx, "窗口", "控制关闭主窗口时的行为", nil)
+			ui.Row(ctx).FillWidth().AlignItems(ui.Center).Children(func() {
+				ui.Column(ctx).Grow(1).Gap(2).Children(func() {
+					ui.Text(ctx, "关闭主窗口时").FontSize(12.5).FontWeight(600).SingleLine()
+					ui.Text(ctx, "最小化到托盘后可通过托盘图标重新打开").FontSize(10.5).TextColor(p.TextFaint).SingleLine()
+				})
+				ui.Column(ctx).Width(190).Gap(6).Children(func() {
+					labels := []string{"最小化到托盘", "退出应用"}
+					values := []string{CloseBehaviorMinimize, CloseBehaviorExit}
+					current := closeBehaviorLabel(c.closeBehavior)
+					selector := ui.Select(ctx, &current, labels).Label("关闭主窗口时")
+					if selector.Changed() {
+						for i, label := range labels {
+							if label == current {
+								c.setCloseBehavior(values[i])
+								break
+							}
+						}
+					}
+				})
+			})
+			c.sectionDivider(ctx)
 			c.sectionHeader(ctx, "本地环境", "应用数据与配置仅保存在当前设备", nil)
 			c.pathRow(ctx, "数据目录", c.runtime.DataDir)
 			c.pathRow(ctx, "数据库", c.runtime.DatabasePath)

@@ -2,6 +2,7 @@ package mygo
 
 import (
 	"sync"
+	"sync/atomic"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -12,13 +13,15 @@ import (
 // composition root. The loader itself lives in cmd/boxd-desktop, where storage
 // and kernel drivers are wired.
 type HostOptions struct {
-	Version       string
-	Commit        string
-	BuiltAt       string
-	Dark          bool
-	OnThemeChange func(bool) error
-	Project       updatecheck.Project
-	UpdateChecker updatecheck.Checker
+	Version               string
+	Commit                string
+	BuiltAt               string
+	Dark                  bool
+	CloseBehavior         string
+	OnThemeChange         func(bool) error
+	OnCloseBehaviorChange func(string) error
+	Project               updatecheck.Project
+	UpdateChecker         updatecheck.Checker
 }
 
 // Host owns the single native window and optional tray icon. It never opens an
@@ -27,17 +30,20 @@ type Host struct {
 	controller *Controller
 	options    HostOptions
 
-	window *mygo.Window
-	tray   *mygo.Tray
-	close  sync.Once
+	window   *mygo.Window
+	tray     *mygo.Tray
+	close    sync.Once
+	quitting atomic.Bool
 }
 
 func NewHost(loader Loader, options HostOptions) *Host {
 	return &Host{controller: NewController(loader, ControllerOptions{
-		Dark:          options.Dark,
-		OnThemeChange: options.OnThemeChange,
-		Project:       options.Project,
-		UpdateChecker: options.UpdateChecker,
+		Dark:                  options.Dark,
+		CloseBehavior:         options.CloseBehavior,
+		OnThemeChange:         options.OnThemeChange,
+		OnCloseBehaviorChange: options.OnCloseBehaviorChange,
+		Project:               options.Project,
+		UpdateChecker:         options.UpdateChecker,
 	}), options: options}
 }
 
@@ -63,6 +69,13 @@ func (h *Host) Open() {
 		Content:         ui.View(h.controller.View),
 	})
 	h.controller.Attach(h.window)
+	h.window.OnClose(func(e *mygo.CloseEvent) {
+		if !closeShouldHide(h.quitting.Load(), h.controller.CloseBehavior()) {
+			return
+		}
+		e.PreventDefault()
+		h.Hide()
+	})
 	if icon, err := iconAssets.ReadFile("assets/icon-256.png"); err == nil {
 		_ = h.window.SetIcon(icon)
 	}
@@ -84,6 +97,12 @@ func (h *Host) Hide() {
 	if h.window != nil && !h.window.IsDestroyed() {
 		h.window.Hide()
 	}
+}
+
+// PrepareQuit lets the window close during application shutdown, including
+// when a tray Quit action follows the close-to-tray preference.
+func (h *Host) PrepareQuit() {
+	h.quitting.Store(true)
 }
 
 func (h *Host) setUpMenu() {

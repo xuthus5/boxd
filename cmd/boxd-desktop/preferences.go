@@ -7,12 +7,15 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	desktop "github.com/xuthus5/boxd/internal/adapters/inbound/mygo"
 )
 
 const desktopPreferencesFile = "desktop-preferences.json"
 
 type desktopPreferences struct {
-	Theme string `json:"theme,omitempty"`
+	Theme         string `json:"theme,omitempty"`
+	CloseBehavior string `json:"close_behavior,omitempty"`
 }
 
 func (p desktopPreferences) isDark() bool {
@@ -26,21 +29,29 @@ func preferenceTheme(dark bool) string {
 	return "light"
 }
 
+func defaultDesktopPreferences() desktopPreferences {
+	return desktopPreferences{
+		Theme:         "light",
+		CloseBehavior: desktop.CloseBehaviorMinimize,
+	}
+}
+
 func loadDesktopPreferences(dataDir string) (desktopPreferences, error) {
 	body, err := os.ReadFile(filepath.Join(dataDir, desktopPreferencesFile))
 	if errors.Is(err, os.ErrNotExist) {
-		return desktopPreferences{Theme: "light"}, nil
+		return defaultDesktopPreferences(), nil
 	}
 	if err != nil {
-		return desktopPreferences{Theme: "light"}, err
+		return defaultDesktopPreferences(), err
 	}
 	var preferences desktopPreferences
 	if err := json.Unmarshal(body, &preferences); err != nil {
-		return desktopPreferences{Theme: "light"}, fmt.Errorf("decode desktop preferences: %w", err)
+		return defaultDesktopPreferences(), fmt.Errorf("decode desktop preferences: %w", err)
 	}
 	if preferences.Theme == "" {
 		preferences.Theme = "light"
 	}
+	preferences.CloseBehavior = desktop.NormalizeCloseBehavior(preferences.CloseBehavior)
 	return preferences, nil
 }
 

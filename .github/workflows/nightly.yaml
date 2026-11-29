@@ -28,10 +28,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Download Linux assets
+      - name: Download release assets
         uses: actions/download-artifact@v4
         with:
-          pattern: boxd-linux-*
+          pattern: boxd-*
           path: release-assets
           merge-multiple: true
 
@@ -50,6 +50,11 @@ jobs:
               boxd-linux-amd64.tar.gz \
               boxd-linux-arm64 \
               boxd-linux-arm64.tar.gz \
+              boxd-desktop-linux-amd64 \
+              boxd-desktop-linux-arm64 \
+              boxd-desktop-darwin-amd64 \
+              boxd-desktop-darwin-arm64 \
+              boxd-desktop-windows-amd64.exe \
               boxd-manifest.json > checksums.txt
             cat checksums.txt
           )

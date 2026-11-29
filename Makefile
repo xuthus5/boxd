@@ -13,6 +13,7 @@ LDFLAGS := -s -w \
 DESKTOP_BIN := bin/boxd-desktop$(GOEXE)
 DESKTOP_DATA_DIR ?= ./tmp-desktop-data
 DESKTOP_ARGS ?=
+DESKTOP_PLATFORM_LDFLAGS := $(if $(filter windows,$(shell go env GOOS)),-H=windowsgui)
 
 .PHONY: build build-desktop build-desktop-all run-desktop test race vet fmt fmt-check engine-version ci
 
@@ -20,7 +21,7 @@ build:
 	go build -trimpath -tags "$(BUILD_TAGS)" -ldflags "$(LDFLAGS)" -o bin/boxd$(GOEXE) ./cmd/boxd
 
 build-desktop:
-	go build -trimpath -tags "$(BUILD_TAGS)" -ldflags "$(LDFLAGS)" -o $(DESKTOP_BIN) ./cmd/boxd-desktop
+	go build -trimpath -tags "$(BUILD_TAGS)" -ldflags "$(LDFLAGS) $(DESKTOP_PLATFORM_LDFLAGS)" -o $(DESKTOP_BIN) ./cmd/boxd-desktop
 
 run-desktop: build-desktop
 	@echo "starting $(DESKTOP_BIN) ($(shell go env GOOS)/$(shell go env GOARCH))"

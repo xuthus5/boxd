@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"sync"
 
 	"github.com/egoist/mygo"
 	"github.com/gofrs/flock"
@@ -79,6 +80,18 @@ func run() error {
 	if err != nil {
 		logger.Warn("desktop preferences could not be read; using defaults", slog.Any("error", err))
 	}
+	var preferencesMu sync.Mutex
+	updatePreferences := func(update func(*desktopPreferences)) error {
+		preferencesMu.Lock()
+		defer preferencesMu.Unlock()
+		next := preferences
+		update(&next)
+		if err := saveDesktopPreferences(resolvedDir, next); err != nil {
+			return err
+		}
+		preferences = next
+		return nil
+	}
 
 	loader := desktop.Loader(func(ctx context.Context) (*desktop.Runtime, error) {
 		app, err := bootstrap.New(ctx, bootstrap.Options{
@@ -106,14 +119,25 @@ func run() error {
 		Commit:        version.Commit,
 		BuiltAt:       version.Date,
 		Dark:          preferences.isDark(),
+		CloseBehavior: preferences.CloseBehavior,
 		Project:       project,
 		UpdateChecker: githubrelease.New(project.Slug),
 		OnThemeChange: func(dark bool) error {
-			return saveDesktopPreferences(resolvedDir, desktopPreferences{Theme: preferenceTheme(dark)})
+			return updatePreferences(func(preferences *desktopPreferences) {
+				preferences.Theme = preferenceTheme(dark)
+			})
+		},
+		OnCloseBehaviorChange: func(behavior string) error {
+			return updatePreferences(func(preferences *desktopPreferences) {
+				preferences.CloseBehavior = desktop.NormalizeCloseBehavior(behavior)
+			})
 		},
 	})
 	mygo.App.OnSecondInstance(func([]string, string) { host.Show() })
-	mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) { host.Close() })
+	mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) {
+		host.PrepareQuit()
+		host.Close()
+	})
 	mygo.App.OnQuit(host.Close)
 	mygo.App.WhenReady(host.Open)
 

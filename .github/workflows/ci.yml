@@ -127,6 +127,18 @@ jobs:
             test -s "${artifact}"
             go version -m "${artifact}" >/dev/null
           done
+          python3 - <<'PY'
+          import pathlib
+          import struct
+
+          binary = pathlib.Path("dist/desktop/boxd-desktop-windows-amd64.exe")
+          data = binary.read_bytes()
+          pe_offset = struct.unpack_from("<I", data, 0x3C)[0]
+          subsystem = struct.unpack_from("<H", data, pe_offset + 24 + 68)[0]
+          print(f"{binary}: PE subsystem {subsystem} (2=Windows GUI, 3=Console)")
+          if subsystem != 2:
+              raise SystemExit("Windows desktop binary must use the GUI subsystem to avoid opening a console")
+          PY
 
   scripts:
     name: Validate deployment scripts

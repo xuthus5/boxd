@@ -83,6 +83,8 @@ Web 控制台与原生桌面端都提供「终端」页面：从配置顺序中�
 
 桌面客户端使用 MyGo 原生控件，默认浅色主题、克制的渐变品牌色与紧凑侧栏，可在设置中即时切换暗色主题。截图来自连接到真实本地控制面的隔离实例，不使用 mock 数据。
 
+Release 与 Nightly 工作流会发布 Linux、macOS 与 Windows 桌面二进制。Windows 版本使用 GUI 子系统，不弹出控制台窗口；关闭主窗口默认最小化到托盘，可在「设置 > 窗口」中改为直接退出应用。
+
 | 原生桌面总览 | 暗色主题 |
 |---|---|
 | ![原生桌面总览](docs/images/desktop-overview.png) | ![暗色主题](docs/images/desktop-overview-dark.png) |
