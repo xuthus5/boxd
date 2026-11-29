@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=BOXD
+GenericName=Network Control Plane
+Comment=Native BOXD control plane and sing-box data plane
+Exec=boxd-desktop
+Icon=boxd-desktop
+Terminal=false
+Categories=Network;Utility;
+Keywords=proxy;sing-box;network;tunnel;
+StartupWMClass=BOXD

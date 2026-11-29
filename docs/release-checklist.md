@@ -25,11 +25,14 @@ not approved until every required item is complete.
 - All Playwright projects pass: desktop Chromium, Firefox, WebKit, and mobile
   Chromium.
 - The accessibility scan reports no serious or critical violations.
-- Container build succeeds for `linux/amd64` and `linux/arm64`.
-- Native desktop cross-builds succeed for Linux, macOS and Windows, and the
-  Linux desktop window passes the Xvfb/MyGo automation smoke check.
+- `goreleaser check` accepts the release configuration.
+- `goreleaser release --snapshot --clean` produces the Linux server binaries and
+  tarballs, Linux desktop deb/rpm packages, macOS binaries, Windows raw binary,
+  portable ZIP, NSIS installer, checksums, and multi-architecture images.
+- The Linux desktop window passes the Xvfb/MyGo automation smoke check.
 - The Windows desktop binary is verified as a GUI-subsystem executable, so it
   does not open a console window.
+- `go test ./internal/releasenotes/... ./cmd/release-notes/...` passes.
 
 ## 3. Manual product acceptance
 
@@ -70,12 +73,17 @@ not approved until every required item is complete.
 ## 6. Publishing
 
 - Create and push the version tag from a reviewed commit.
-- Wait for all release and container workflows to complete.
+- Wait for the release workflow to create the GoReleaser Draft Release.
+- Confirm `scripts/finalize-release.sh` validates every asset and download URL,
+  writes `boxd-manifest.json` and `checksums.txt`, and only then publishes.
 - Verify GitHub Release assets, checksums, manifest, and GHCR tags.
-- Verify Linux, macOS and Windows desktop binaries are attached to the release
-  and included in `checksums.txt` and `boxd-manifest.json`.
+- Verify Linux deb/rpm, Windows NSIS/portable ZIP, Linux/macOS/Windows desktop
+  binaries, and Linux server tarballs are attached and categorized in the
+  release note.
+- Verify the release note contains quick downloads, complete downloads, full
+  SHA-256 values, installation commands, and known limitations.
 - Verify the documented installation commands against the published assets.
-- Publish release notes with upgrade, rollback, and known-limit information.
+- Confirm a failed finalization leaves the release in Draft state.
 
 ## 7. Post-release
 

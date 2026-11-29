@@ -7,67 +7,62 @@ on:
 
 permissions:
   contents: write
+  packages: write
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
 
 jobs:
-  build:
-    name: Build release assets
-    uses: ./.github/workflows/_build.yml
-    with:
-      version: ${{ github.ref_name }}
-
-  publish:
-    name: Publish GitHub Release
-    needs: build
+  release:
+    name: Build and publish release
     runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
-
-      - name: Download release assets
-        uses: actions/download-artifact@v4
         with:
-          pattern: boxd-*
-          path: release-assets
-          merge-multiple: true
+          fetch-depth: 0
 
-      - name: Generate manifest and checksums
-        env:
-          TAG: ${{ github.ref_name }}
-        run: |
-          set -euo pipefail
-          published_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-          .github/scripts/generate-release-manifest.sh \
-            release-assets "$GITHUB_REPOSITORY" "$TAG" "$TAG" "$GITHUB_SHA" "$published_at"
-          (
-            cd release-assets
-            sha256sum \
-              boxd-linux-amd64 \
-              boxd-linux-amd64.tar.gz \
-              boxd-linux-arm64 \
-              boxd-linux-arm64.tar.gz \
-              boxd-desktop-linux-amd64 \
-              boxd-desktop-linux-arm64 \
-              boxd-desktop-darwin-amd64 \
-              boxd-desktop-darwin-arm64 \
-              boxd-desktop-windows-amd64.exe \
-              boxd-manifest.json > checksums.txt
-            cat checksums.txt
-          )
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
 
-      - name: Publish release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          TAG: ${{ github.ref_name }}
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v4
+        with:
+          platforms: arm64
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Install packaging tools
         run: |
-          set -euo pipefail
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" release-assets/* --clobber
-          else
-            gh release create "$TAG" \
-              --verify-tag \
-              --latest \
-              --generate-notes \
-              --title "$TAG" \
-              release-assets/*
-          fi
+          sudo apt-get update
+          sudo apt-get install -y file jq nsis rpm
+
+      - name: Install Syft
+        uses: anchore/sbom-action/download-syft@v0
+
+      - name: Build draft release with GoReleaser OSS
+        uses: goreleaser/goreleaser-action@v6
+        with:
+          distribution: goreleaser
+          version: v2.20.3
+          args: release --clean
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Finalize release notes and publish
+        run: bash scripts/finalize-release.sh stable "${GITHUB_REF_NAME}"

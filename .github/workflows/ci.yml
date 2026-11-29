@@ -99,12 +99,14 @@ jobs:
           retention-days: 7
 
   build:
-    name: Build verification
+    name: GoReleaser build verification
     needs: test
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
       - name: Set up Go
         uses: actions/setup-go@v7
@@ -112,26 +114,65 @@ jobs:
           go-version-file: go.mod
           cache: true
 
-      - name: Build boxd
-        run: make build
+      - name: Install packaging tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y file nsis rpm
 
-      - name: Build native desktop for Linux, macOS and Windows
-        run: make build-desktop-all
+      - name: Install Syft
+        uses: anchore/sbom-action/download-syft@v0
 
-      - name: Verify binaries
+      - name: Validate GoReleaser configuration
+        uses: goreleaser/goreleaser-action@v6
+        with:
+          distribution: goreleaser
+          version: v2.20.3
+          args: check
+
+      - name: Build complete release snapshot
+        uses: goreleaser/goreleaser-action@v6
+        with:
+          distribution: goreleaser
+          version: v2.20.3
+          args: release --snapshot --clean
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Verify release artifacts
         run: |
           set -euo pipefail
-          ./bin/boxd -version
-          ./dist/desktop/boxd-desktop-linux-amd64 -version
-          for artifact in ./bin/boxd dist/desktop/boxd-desktop-*; do
+          ./dist/boxd_linux_amd64_v1/boxd -version
+          for artifact in \
+            dist/boxd-linux-amd64.tar.gz \
+            dist/boxd-linux-arm64.tar.gz \
+            dist/boxd-desktop-linux-amd64.deb \
+            dist/boxd-desktop-linux-arm64.deb \
+            dist/boxd-desktop-linux-amd64.rpm \
+            dist/boxd-desktop-linux-arm64.rpm \
+            dist/boxd-desktop-windows-amd64-portable.zip \
+            dist/nsis/boxd-desktop-windows-amd64-setup.exe; do
             test -s "${artifact}"
-            go version -m "${artifact}" >/dev/null
           done
+          for artifact in \
+            dist/boxd_linux_amd64_v1/boxd \
+            dist/boxd_linux_arm64_v8.0/boxd \
+            dist/boxd-desktop-linux_linux_amd64_v1/boxd-desktop \
+            dist/boxd-desktop-linux_linux_arm64_v8.0/boxd-desktop \
+            dist/boxd-desktop-darwin_darwin_amd64_v1/boxd-desktop \
+            dist/boxd-desktop-darwin_darwin_arm64_v8.0/boxd-desktop \
+            dist/boxd-desktop-windows_windows_amd64_v1/boxd-desktop.exe; do
+            test -s "${artifact}"
+          done
+          go version -m dist/boxd_linux_amd64_v1/boxd >/dev/null
+          tar -tzf dist/boxd-linux-amd64.tar.gz | grep -q '/install.sh$'
+          unzip -l dist/boxd-desktop-windows-amd64-portable.zip | grep -q 'boxd-desktop.exe'
+          dpkg-deb --info dist/boxd-desktop-linux-amd64.deb >/dev/null
+          rpm -qip dist/boxd-desktop-linux-amd64.rpm >/dev/null
           python3 - <<'PY'
           import pathlib
           import struct
 
-          binary = pathlib.Path("dist/desktop/boxd-desktop-windows-amd64.exe")
+          binary = pathlib.Path("dist/boxd-desktop-windows_windows_amd64_v1/boxd-desktop.exe")
           data = binary.read_bytes()
           pe_offset = struct.unpack_from("<I", data, 0x3C)[0]
           subsystem = struct.unpack_from("<H", data, pe_offset + 24 + 68)[0]
@@ -151,4 +192,4 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y shellcheck
 
       - name: Run ShellCheck
-        run: shellcheck deploy/*.sh .github/scripts/*.sh e2e/*.sh
+        run: shellcheck deploy/*.sh scripts/*.sh packaging/linux/*.sh packaging/windows/*.sh e2e/*.sh

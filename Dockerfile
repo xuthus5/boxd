@@ -1,31 +1,5 @@
 # syntax=docker/dockerfile:1
 
-FROM golang:1.27-bookworm AS build
-
-ARG GOPROXY=https://proxy.golang.org,direct
-ARG GOSUMDB=sum.golang.org
-ENV GOPROXY=${GOPROXY} \
-    GOSUMDB=${GOSUMDB}
-
-WORKDIR /src
-COPY go.mod go.sum ./
-RUN go mod download
-COPY . .
-
-ARG VERSION=0.1.0-dev
-ARG COMMIT=unknown
-ARG BUILD_DATE=unknown
-ARG TARGETARCH
-
-RUN target_arch="${TARGETARCH:-$(go env GOARCH)}"; \
-    CGO_ENABLED=0 GOOS=linux GOARCH="${target_arch}" \
-    go build -trimpath -tags "with_utls,with_quic" \
-      -ldflags "-s -w \
-        -X github.com/xuthus5/boxd/internal/version.Version=${VERSION} \
-        -X github.com/xuthus5/boxd/internal/version.Commit=${COMMIT} \
-        -X github.com/xuthus5/boxd/internal/version.Date=${BUILD_DATE}" \
-      -o /out/boxd ./cmd/boxd
-
 FROM gcr.io/distroless/static-debian12:latest
 
 ARG VERSION=0.1.0-dev
@@ -41,7 +15,7 @@ LABEL org.opencontainers.image.title="boxd" \
       org.opencontainers.image.revision="${COMMIT}" \
       org.opencontainers.image.created="${BUILD_DATE}"
 
-COPY --from=build /out/boxd /usr/local/bin/boxd
+COPY boxd /usr/local/bin/boxd
 COPY LICENSE NOTICE /licenses/
 
 # TUN and route management require root plus NET_ADMIN. The default Mixed

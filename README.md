@@ -256,7 +256,7 @@ systemd 是生产环境的推荐部署方式。发布包提供安装脚本、加
 
 ```bash
 tar -xzf boxd-linux-amd64.tar.gz
-cd boxd-*-linux-amd64
+cd boxd-linux-amd64
 sudo ./install.sh
 ```
 
@@ -639,21 +639,28 @@ GitHub Actions 包含以下工作流：
 
 | 工作流 | 触发条件 | 产物 |
 |---|---|---|
-| [`ci.yml`](.github/workflows/ci.yml) | 分支推送、Pull Request | 格式化/vet/测试/竞态、OpenAPI 与前端检查、多浏览器 Playwright、构建和脚本检查 |
-| [`release.yaml`](.github/workflows/release.yaml) | `v*` 标签 | 正式版本 Release |
-| [`nightly.yaml`](.github/workflows/nightly.yaml) | `main` 更新或手动触发 | 滚动 `nightly` 预发布版本 |
-| [`container.yaml`](.github/workflows/container.yaml) | `main`、`v*` 标签、Pull Request | 多架构 GHCR 镜像；PR 只验证不推送 |
+| [`ci.yml`](.github/workflows/ci.yml) | 分支推送、Pull Request | 格式化/vet/测试/竞态、OpenAPI 与前端检查、多浏览器 Playwright、GoReleaser 全产物快照和脚本检查 |
+| [`release.yaml`](.github/workflows/release.yaml) | `v*` 标签 | 正式版本 Release、deb/rpm、Windows NSIS/绿色版、多架构 GHCR 镜像 |
+| [`nightly.yaml`](.github/workflows/nightly.yaml) | `main` 更新或手动触发 | 覆盖式 `nightly` 预发布版本 |
+| [`container.yaml`](.github/workflows/container.yaml) | `main`、Pull Request | `nightly` 与 `nightly-<sha>` GHCR 镜像；PR 只验证不推送 |
+
+正式构建统一由 GoReleaser OSS 驱动。`.goreleaser.yaml` 负责编译、归档、校验和、deb/rpm、GHCR 镜像与 Draft Release；NSIS 安装包通过构建后置钩子交给 `makensis`，不依赖 GoReleaser Pro。
 
 发布资产包括：
 
 - Linux `amd64`、`arm64` 裸二进制。
 - 包含二进制、systemd 单元、安装/卸载脚本、许可证、变更日志、安全政策、OpenAPI 契约和运维文档的部署压缩包。
-- 记录版本、提交、资产大小、SHA-256、Release 下载地址和 GHCR 镜像信息的 `boxd-manifest.json`。
-- 覆盖全部资产的 `checksums.txt`。
+- Linux `amd64`、`arm64` 桌面二进制，以及 Debian/Ubuntu `.deb`、Fedora/RHEL `.rpm` 安装包。
+- macOS `amd64`、`arm64` 桌面二进制。
+- Windows `amd64` 绿色版 ZIP、裸二进制和 NSIS 当前用户安装包。
+- 记录版本、提交、资产分类、大小、SHA-256、Release 下载地址和 GHCR 镜像信息的 `boxd-manifest.json`。
+- 覆盖全部发布资产的 `checksums.txt`。
 
-`ci.yml` 中的构建门禁会额外执行 `make build-desktop-all`，确保 Linux、macOS 与 Windows 桌面入口在每次变更后仍可交叉编译。当前正式发布包仍以 Web/headless Linux 服务为主；桌面平台安装器与平台签名属于后续发布打包工作，不影响桌面二进制构建和三端共享代码的 CI 验证。
+`release.yaml` 先创建 Draft Release，再由 `scripts/finalize-release.sh` 下载并校验全部资产、生成 manifest/checksums、渲染分类 Release Note，并验证每个下载链接。任一校验失败时 Release 保持 Draft，不会对外发布。Nightly 复用同一条产物与说明链路，并显示覆盖式构建警告。
 
-容器镜像采用多阶段构建与 distroless 运行时，支持 `linux/amd64` 和 `linux/arm64`。发布工作流需要在仓库 **Settings → Actions → General → Workflow permissions** 中允许 `Read and write permissions`；GHCR 包可见性可在 GitHub Package 设置中调整。
+`ci.yml` 会执行 `goreleaser check` 和 `goreleaser release --snapshot --clean`，实际检查安装包、归档内容、Windows GUI 子系统与 Docker 多架构构建。正式 tag 的镜像由 GoReleaser 推送；`container.yaml` 只负责 `main` 的 nightly 镜像，避免重复发布。
+
+发布工作流需要在仓库 **Settings → Actions → General → Workflow permissions** 中允许 `Read and write permissions`；GHCR 包可见性可在 GitHub Package 设置中调整。
 
 ## 故障排查
 
