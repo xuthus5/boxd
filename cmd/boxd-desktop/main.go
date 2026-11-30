@@ -14,6 +14,7 @@ import (
 	"github.com/gofrs/flock"
 	desktop "github.com/xuthus5/boxd/internal/adapters/inbound/mygo"
 	"github.com/xuthus5/boxd/internal/adapters/outbound/githubrelease"
+	"github.com/xuthus5/boxd/internal/autostart"
 	"github.com/xuthus5/boxd/internal/bootstrap"
 	"github.com/xuthus5/boxd/internal/driver/singbox"
 	"github.com/xuthus5/boxd/internal/updatecheck"
@@ -93,6 +94,31 @@ func run() error {
 		return nil
 	}
 
+	launchAtLoginManager, launchAtLoginErr := autostart.New()
+	launchAtLogin := false
+	if launchAtLoginErr != nil {
+		logger.Warn("login-time startup is unavailable", slog.Any("error", launchAtLoginErr))
+	} else {
+		enabled, readErr := launchAtLoginManager.Enabled()
+		if readErr != nil {
+			logger.Warn("login-time startup state could not be read", slog.Any("error", readErr))
+		} else {
+			launchAtLogin = enabled
+			if enabled {
+				if err := launchAtLoginManager.SetEnabled(true); err != nil {
+					logger.Warn("login-time startup entry could not be refreshed", slog.Any("error", err))
+				}
+			}
+		}
+	}
+	if launchAtLogin != preferences.LaunchAtLogin {
+		if err := updatePreferences(func(preferences *desktopPreferences) {
+			preferences.LaunchAtLogin = launchAtLogin
+		}); err != nil {
+			logger.Warn("login-time startup preference could not be saved", slog.Any("error", err))
+		}
+	}
+
 	loader := desktop.Loader(func(ctx context.Context) (*desktop.Runtime, error) {
 		app, err := bootstrap.New(ctx, bootstrap.Options{
 			DataDir: resolvedDir,
@@ -120,6 +146,7 @@ func run() error {
 		BuiltAt:       version.Date,
 		Dark:          preferences.isDark(),
 		CloseBehavior: preferences.CloseBehavior,
+		LaunchAtLogin: launchAtLogin,
 		Project:       project,
 		UpdateChecker: githubrelease.New(project.Slug),
 		OnThemeChange: func(dark bool) error {
@@ -131,6 +158,23 @@ func run() error {
 			return updatePreferences(func(preferences *desktopPreferences) {
 				preferences.CloseBehavior = desktop.NormalizeCloseBehavior(behavior)
 			})
+		},
+		OnLaunchAtLoginChange: func(enabled bool) error {
+			if launchAtLoginManager == nil {
+				return autostart.ErrUnsupported
+			}
+			if err := launchAtLoginManager.SetEnabled(enabled); err != nil {
+				return err
+			}
+			if err := updatePreferences(func(preferences *desktopPreferences) {
+				preferences.LaunchAtLogin = enabled
+			}); err != nil {
+				if rollbackErr := launchAtLoginManager.SetEnabled(!enabled); rollbackErr != nil {
+					return fmt.Errorf("save desktop preferences: %w; restore login-time startup: %v", err, rollbackErr)
+				}
+				return err
+			}
+			return nil
 		},
 	})
 	mygo.App.OnSecondInstance(func([]string, string) { host.Show() })

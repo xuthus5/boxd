@@ -650,6 +650,18 @@ func (c *Controller) settingsPage(ctx *ui.Context) {
 				})
 			})
 			c.sectionDivider(ctx)
+			c.sectionHeader(ctx, "启动", "控制系统登录后的启动行为", nil)
+			ui.Row(ctx).FillWidth().AlignItems(ui.Center).Children(func() {
+				ui.Column(ctx).Grow(1).Gap(2).Children(func() {
+					ui.Text(ctx, "开机自启动").FontSize(12.5).FontWeight(600).SingleLine()
+					ui.Text(ctx, "登录系统后自动启动 BOXD").FontSize(10.5).TextColor(p.TextFaint).SingleLine()
+				})
+				launchAtLogin := c.launchAtLogin
+				if ui.Switch(ctx, &launchAtLogin).Label("开机自启动").Changed() {
+					c.setLaunchAtLogin(launchAtLogin)
+				}
+			})
+			c.sectionDivider(ctx)
 			c.sectionHeader(ctx, "本地环境", "应用数据与配置仅保存在当前设备", nil)
 			c.pathRow(ctx, "数据目录", c.runtime.DataDir)
 			c.pathRow(ctx, "数据库", c.runtime.DatabasePath)

@@ -12,18 +12,19 @@ import (
 func TestDesktopPreferencesRoundTrip(t *testing.T) {
 	directory := t.TempDir()
 	missing, err := loadDesktopPreferences(directory)
-	if err != nil || missing.isDark() || missing.Theme != "light" || missing.CloseBehavior != desktop.CloseBehaviorMinimize {
+	if err != nil || missing.isDark() || missing.Theme != "light" || missing.CloseBehavior != desktop.CloseBehaviorMinimize || missing.LaunchAtLogin {
 		t.Fatalf("missing preferences = %+v, %v", missing, err)
 	}
 
 	if err := saveDesktopPreferences(directory, desktopPreferences{
 		Theme:         preferenceTheme(true),
 		CloseBehavior: desktop.CloseBehaviorExit,
+		LaunchAtLogin: true,
 	}); err != nil {
 		t.Fatalf("saveDesktopPreferences() error = %v", err)
 	}
 	preferences, err := loadDesktopPreferences(directory)
-	if err != nil || !preferences.isDark() || preferences.Theme != "dark" || preferences.CloseBehavior != desktop.CloseBehaviorExit {
+	if err != nil || !preferences.isDark() || preferences.Theme != "dark" || preferences.CloseBehavior != desktop.CloseBehaviorExit || !preferences.LaunchAtLogin {
 		t.Fatalf("loaded preferences = %+v, %v", preferences, err)
 	}
 	info, err := os.Stat(filepath.Join(directory, desktopPreferencesFile))
@@ -43,7 +44,7 @@ func TestDesktopPreferencesRejectMalformedFile(t *testing.T) {
 		t.Fatalf("write malformed preferences: %v", err)
 	}
 	preferences, err := loadDesktopPreferences(directory)
-	if err == nil || preferences.Theme != "light" || preferences.isDark() || preferences.CloseBehavior != desktop.CloseBehaviorMinimize {
+	if err == nil || preferences.Theme != "light" || preferences.isDark() || preferences.CloseBehavior != desktop.CloseBehaviorMinimize || preferences.LaunchAtLogin {
 		t.Fatalf("malformed preferences = %+v, %v", preferences, err)
 	}
 }

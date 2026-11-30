@@ -28,6 +28,9 @@ shell itself, subscription management, node editing, routing, DNS, rule sets,
 logs, connections and Mixed inbound management do not require those privileges.
 Window state and the light/dark theme are persisted per user; the Web and desktop
 hosts use separate default data directories to avoid SQLite writer contention.
+Login-time startup is disabled by default and can be toggled in Settings. It uses
+the per-user Windows `Run` key, a macOS user LaunchAgent, or a Linux XDG
+autostart entry.
 
 ## Browsers
 

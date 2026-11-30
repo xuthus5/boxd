@@ -485,6 +485,7 @@ dist/desktop/boxd-desktop-windows-amd64.exe
 - 单实例：重复启动会唤回已有窗口；同一数据目录另有文件锁保护。
 - 窗口状态：窗口位置、尺寸和最大化状态由 MyGo 的稳定 `StateKey` 保存。
 - 主题：浅色/暗色偏好保存在数据目录的 `desktop-preferences.json`，启动后立即恢复。
+- 开机自启动：设置中的「开机自启动」默认关闭；Windows 使用当前用户 `Run` 注册表项，macOS 使用用户级 LaunchAgent，Linux 使用 XDG autostart，修改后即时生效。
 - 托盘：支持显示窗口、隐藏窗口、刷新控制面和退出；无 AppIndicator 的纯 Xvfb 环境会自动跳过托盘而不影响主窗口。
 - 关闭：退出前先停止观测采样、订阅调度器和内核，再释放 SQLite。
 

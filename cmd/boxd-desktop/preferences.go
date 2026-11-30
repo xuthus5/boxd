@@ -16,6 +16,7 @@ const desktopPreferencesFile = "desktop-preferences.json"
 type desktopPreferences struct {
 	Theme         string `json:"theme,omitempty"`
 	CloseBehavior string `json:"close_behavior,omitempty"`
+	LaunchAtLogin bool   `json:"launch_at_login,omitempty"`
 }
 
 func (p desktopPreferences) isDark() bool {

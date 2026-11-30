@@ -80,6 +80,7 @@ type Controller struct {
 	narrow        bool
 	dark          bool
 	closeBehavior string
+	launchAtLogin bool
 
 	editorOpen bool
 	editor     editorState
@@ -110,8 +111,10 @@ type Controller struct {
 type ControllerOptions struct {
 	Dark                  bool
 	CloseBehavior         string
+	LaunchAtLogin         bool
 	OnThemeChange         func(bool) error
 	OnCloseBehaviorChange func(string) error
+	OnLaunchAtLoginChange func(bool) error
 	Project               updatecheck.Project
 	UpdateChecker         updatecheck.Checker
 }
@@ -199,6 +202,7 @@ func NewController(loader Loader, options ControllerOptions) *Controller {
 		cancel:         cancel,
 		dark:           options.Dark,
 		closeBehavior:  NormalizeCloseBehavior(options.CloseBehavior),
+		launchAtLogin:  options.LaunchAtLogin,
 	}
 }
 
@@ -476,6 +480,27 @@ func (c *Controller) setCloseBehavior(behavior string) {
 	if c.options.OnCloseBehaviorChange != nil {
 		if err := c.options.OnCloseBehaviorChange(behavior); err != nil {
 			c.setNotice("关闭行为偏好保存失败："+err.Error(), true)
+		}
+	}
+	if c.window != nil {
+		c.window.Invalidate()
+	}
+}
+
+func (c *Controller) LaunchAtLogin() bool {
+	return c.launchAtLogin
+}
+
+func (c *Controller) setLaunchAtLogin(enabled bool) {
+	if enabled == c.launchAtLogin {
+		return
+	}
+	previous := c.launchAtLogin
+	c.launchAtLogin = enabled
+	if c.options.OnLaunchAtLoginChange != nil {
+		if err := c.options.OnLaunchAtLoginChange(enabled); err != nil {
+			c.launchAtLogin = previous
+			c.setNotice("开机自启动设置失败："+err.Error(), true)
 		}
 	}
 	if c.window != nil {

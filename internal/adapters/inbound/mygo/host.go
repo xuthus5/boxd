@@ -18,8 +18,10 @@ type HostOptions struct {
 	BuiltAt               string
 	Dark                  bool
 	CloseBehavior         string
+	LaunchAtLogin         bool
 	OnThemeChange         func(bool) error
 	OnCloseBehaviorChange func(string) error
+	OnLaunchAtLoginChange func(bool) error
 	Project               updatecheck.Project
 	UpdateChecker         updatecheck.Checker
 }
@@ -40,8 +42,10 @@ func NewHost(loader Loader, options HostOptions) *Host {
 	return &Host{controller: NewController(loader, ControllerOptions{
 		Dark:                  options.Dark,
 		CloseBehavior:         options.CloseBehavior,
+		LaunchAtLogin:         options.LaunchAtLogin,
 		OnThemeChange:         options.OnThemeChange,
 		OnCloseBehaviorChange: options.OnCloseBehaviorChange,
+		OnLaunchAtLoginChange: options.OnLaunchAtLoginChange,
 		Project:               options.Project,
 		UpdateChecker:         options.UpdateChecker,
 	}), options: options}
