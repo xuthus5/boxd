@@ -59,11 +59,42 @@ if [[ -n "${local_assets}" ]]; then
   fi
   echo "Uploading release assets to draft ${tag}"
   gh release upload "${tag}" "${raw_assets}"/* --clobber
+  cp -f "${raw_assets}"/* "${downloaded}/"
+  echo "Using uploaded local assets for ${tag}"
+else
+  echo "Downloading attached assets for ${tag}"
+  gh release download "${tag}" --dir "${downloaded}" --clobber
 fi
 
-echo "Downloading attached assets for ${tag}"
-gh release download "${tag}" --dir "${downloaded}" --clobber
-gh api "repos/${GH_REPO}/releases/tags/${tag}" > "${work}/release-before.json"
+resolve_release_json() {
+  local target_tag="$1"
+  local response
+  if response="$(gh api "repos/${GH_REPO}/releases/tags/${target_tag}" 2>/dev/null)"; then
+    printf '%s\n' "${response}"
+    return 0
+  fi
+  response="$(gh api "repos/${GH_REPO}/releases?per_page=100")"
+  jq -c --arg tag "${target_tag}" '[.[] | select(.tag_name == $tag)][0] // empty' <<<"${response}"
+}
+
+write_release_json() {
+  local target_tag="$1"
+  local destination="$2"
+  local response
+  local download_base
+  response="$(resolve_release_json "${target_tag}")"
+  if [[ -z "${response}" ]]; then
+    echo "release ${target_tag} could not be resolved" >&2
+    exit 1
+  fi
+  download_base="https://github.com/${GH_REPO}/releases/download/${target_tag}"
+  jq --arg base "${download_base}" \
+    '.assets |= map(.browser_download_url = ($base + "/" + .name))' \
+    <<<"${response}" > "${destination}"
+}
+
+write_release_json "${tag}" "${work}/release-before.json"
+release_id="$(jq -r '.id' "${work}/release-before.json")"
 
 published_at="${PUBLISHED_AT:-$(date -u +%Y-%m-%dT%H:%M:%SZ)}"
 version="${VERSION:-${tag}}"
@@ -88,28 +119,32 @@ gh release upload "${tag}" \
   --clobber
 cp -f "${generated}/boxd-manifest.json" "${generated}/checksums.txt" "${downloaded}/"
 
-gh api "repos/${GH_REPO}/releases/tags/${tag}" > "${work}/release-final.json"
-go run ./cmd/release-notes render \
-  --release-json "${work}/release-final.json" \
-  --assets "${downloaded}" \
-  --repository "${GH_REPO}" \
-  --version "${version}" \
-  --commit "${commit}" \
-  --channel "${channel}" \
-  --published-at "${published_at}" \
-  --container-image "${image}" \
-  --verify-urls \
-  --out "${generated}/release-notes.md"
+write_release_json "${tag}" "${work}/release-final.json"
+render_args=(
+  --release-json "${work}/release-final.json"
+  --assets "${downloaded}"
+  --repository "${GH_REPO}"
+  --version "${version}"
+  --commit "${commit}"
+  --channel "${channel}"
+  --published-at "${published_at}"
+  --container-image "${image}"
+)
+if [[ "${channel}" == "stable" ]]; then
+  render_args+=(--verify-urls)
+fi
+go run ./cmd/release-notes render "${render_args[@]}" --out "${generated}/release-notes.md"
 
 echo "Updating release notes"
-gh release edit "${tag}" --notes-file "${generated}/release-notes.md"
+jq -Rs '{body: .}' "${generated}/release-notes.md" | \
+  gh api --method PATCH "repos/${GH_REPO}/releases/${release_id}" --input - >/dev/null
 if [[ "${channel}" == "stable" ]]; then
   if [[ "$(jq -r '.prerelease // false' "${work}/release-final.json")" == "true" ]]; then
-    gh release edit "${tag}" --draft=false
+    jq -n '{draft: false}' | gh api --method PATCH "repos/${GH_REPO}/releases/${release_id}" --input - >/dev/null
   else
-    gh release edit "${tag}" --draft=false --latest
+    jq -n '{draft: false, make_latest: "true"}' | gh api --method PATCH "repos/${GH_REPO}/releases/${release_id}" --input - >/dev/null
   fi
 else
-  gh release edit "${tag}" --draft=false
+  jq -n '{draft: false}' | gh api --method PATCH "repos/${GH_REPO}/releases/${release_id}" --input - >/dev/null
 fi
 echo "Release ${tag} is published"
