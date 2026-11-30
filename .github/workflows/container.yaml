@@ -55,14 +55,19 @@ jobs:
           go-version-file: go.mod
           cache: true
 
-      - name: Build container binary
+      - name: Build container binaries
         env:
           VERSION: ${{ steps.image.outputs.version }}
           BUILD_DATE: ${{ steps.image.outputs.build_date }}
         run: |
           set -euo pipefail
-          make build VERSION="${VERSION}" COMMIT="${GITHUB_SHA:0:12}" DATE="${BUILD_DATE}"
-          cp bin/boxd boxd
+          for arch in amd64 arm64; do
+            GOOS=linux GOARCH="${arch}" CGO_ENABLED=0 \
+              make build VERSION="${VERSION}" COMMIT="${GITHUB_SHA:0:12}" DATE="${BUILD_DATE}"
+            mkdir -p "linux/${arch}"
+            cp bin/boxd "linux/${arch}/boxd"
+            rm -f bin/boxd
+          done
 
       - name: Log in to GHCR
         if: github.event_name == 'push'

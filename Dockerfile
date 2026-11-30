@@ -5,6 +5,7 @@ FROM gcr.io/distroless/static-debian12:latest
 ARG VERSION=0.1.0-dev
 ARG COMMIT=unknown
 ARG BUILD_DATE=unknown
+ARG TARGETPLATFORM
 
 LABEL org.opencontainers.image.title="boxd" \
       org.opencontainers.image.description="boxd control plane and sing-box data plane" \
@@ -15,7 +16,7 @@ LABEL org.opencontainers.image.title="boxd" \
       org.opencontainers.image.revision="${COMMIT}" \
       org.opencontainers.image.created="${BUILD_DATE}"
 
-COPY boxd /usr/local/bin/boxd
+COPY ${TARGETPLATFORM}/boxd /usr/local/bin/boxd
 COPY LICENSE NOTICE /licenses/
 
 # TUN and route management require root plus NET_ADMIN. The default Mixed
