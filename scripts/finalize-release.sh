@@ -81,16 +81,14 @@ write_release_json() {
   local target_tag="$1"
   local destination="$2"
   local response
-  local download_base
   response="$(resolve_release_json "${target_tag}")"
   if [[ -z "${response}" ]]; then
     echo "release ${target_tag} could not be resolved" >&2
     exit 1
   fi
-  download_base="https://github.com/${GH_REPO}/releases/download/${target_tag}"
-  jq --arg base "${download_base}" \
-    '.assets |= map(.browser_download_url = ($base + "/" + .name))' \
-    <<<"${response}" > "${destination}"
+  # Keep GitHub's browser_download_url. Draft releases can reference an
+  # internal tag, so rebuilding the URL from the requested tag may 404.
+  jq '.' <<<"${response}" > "${destination}"
 }
 
 write_release_json "${tag}" "${work}/release-before.json"

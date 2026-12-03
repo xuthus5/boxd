@@ -53,10 +53,14 @@ jobs:
         run: |
           set -euo pipefail
           gh release delete nightly --cleanup-tag --yes >/dev/null 2>&1 || true
+          # Publishing a draft created with --target would otherwise generate
+          # an untagged-<sha> tag, breaking releases/download/nightly URLs.
+          git tag -f nightly "${GITHUB_SHA}"
+          git push origin refs/tags/nightly --force
           gh release create nightly \
             --draft \
             --prerelease \
-            --target "${GITHUB_SHA}" \
+            --verify-tag \
             --title "BOXD Nightly" \
             --notes "Automated nightly build from ${GITHUB_SHA}. Run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
 
