@@ -245,11 +245,12 @@ const (
 // RuleSetDefinition is the install-time identity of one rule set. It is part
 // of the desired state because route rules reference it by stable name.
 type RuleSetDefinition struct {
-	Name    string        `json:"name"`
-	URL     string        `json:"url"`
-	Format  RuleSetFormat `json:"format"`
-	Enabled bool          `json:"enabled"`
-	Builtin bool          `json:"builtin,omitempty"`
+	Name     string        `json:"name"`
+	URL      string        `json:"url"`
+	Format   RuleSetFormat `json:"format"`
+	Enabled  bool          `json:"enabled"`
+	Builtin  bool          `json:"builtin,omitempty"`
+	Optional bool          `json:"optional,omitempty"`
 }
 
 // RuleSetStatus is refresh metadata that does not affect engine configuration.
@@ -265,12 +266,13 @@ type RuleSetStatus struct {
 
 // RuleSet combines its managed definition with the last refresh status.
 type RuleSet struct {
-	Name    string        `json:"name"`
-	URL     string        `json:"url"`
-	Format  RuleSetFormat `json:"format"`
-	Enabled bool          `json:"enabled"`
-	Builtin bool          `json:"builtin,omitempty"`
-	Status  RuleSetStatus `json:"status"`
+	Name     string        `json:"name"`
+	URL      string        `json:"url"`
+	Format   RuleSetFormat `json:"format"`
+	Enabled  bool          `json:"enabled"`
+	Builtin  bool          `json:"builtin,omitempty"`
+	Optional bool          `json:"optional,omitempty"`
+	Status   RuleSetStatus `json:"status"`
 }
 
 // DNSServerConfig is one of the three fixed DNS slots.
@@ -296,16 +298,17 @@ type DNSProfile struct {
 
 // DesiredState is the managed control-plane source of truth.
 type DesiredState struct {
-	Revision      string              `json:"revision"`
-	UpdatedAt     time.Time           `json:"updated_at"`
-	Inbounds      []InboundProfile    `json:"inbounds"`
-	Subscriptions []Subscription      `json:"subscriptions,omitempty"`
-	Nodes         []Node              `json:"nodes"`
-	Groups        []Group             `json:"groups"`
-	Chains        []ProxyChain        `json:"chains"`
-	Routes        RouteProfile        `json:"routes"`
-	DNS           DNSProfile          `json:"dns"`
-	RuleSets      []RuleSetDefinition `json:"rule_sets,omitempty"`
+	Revision        string              `json:"revision"`
+	UpdatedAt       time.Time           `json:"updated_at"`
+	Inbounds        []InboundProfile    `json:"inbounds"`
+	Subscriptions   []Subscription      `json:"subscriptions,omitempty"`
+	Nodes           []Node              `json:"nodes"`
+	Groups          []Group             `json:"groups"`
+	Chains          []ProxyChain        `json:"chains"`
+	Routes          RouteProfile        `json:"routes"`
+	DNS             DNSProfile          `json:"dns"`
+	RuleSets        []RuleSetDefinition `json:"rule_sets,omitempty"`
+	RemovedRuleSets []string            `json:"removed_rule_sets,omitempty"`
 }
 
 // NodeTag returns the stable engine-facing tag for a node.
@@ -360,9 +363,10 @@ func DefaultRouteProfile() RouteProfile {
 	}
 }
 
-// DefaultRuleSetDefinitions returns the built-in rule sets used by routing
-// presets. They are ordinary definitions so custom rule sets use the same
-// validation, refresh, and compilation path.
+// DefaultRuleSetDefinitions returns the rule sets shipped with boxd: the
+// required routing presets and optional/seeded custom sources. They are
+// ordinary definitions so custom rule sets use the same validation, refresh,
+// and compilation path.
 func DefaultRuleSetDefinitions() []RuleSetDefinition {
 	return []RuleSetDefinition{
 		{
@@ -378,6 +382,14 @@ func DefaultRuleSetDefinitions() []RuleSetDefinition {
 			Format:  RuleSetFormatBinary,
 			Enabled: true,
 			Builtin: true,
+		},
+		{
+			Name:     "geoip-cn-loyalsoldier",
+			URL:      "https://raw.githubusercontent.com/Loyalsoldier/geoip/release/srs/cn.srs",
+			Format:   RuleSetFormatBinary,
+			Enabled:  false,
+			Builtin:  false,
+			Optional: true,
 		},
 		{
 			Name:    "geosite-ads",

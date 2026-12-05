@@ -1857,6 +1857,7 @@ components:
         format: { type: string, enum: [binary, source] }
         enabled: { type: boolean }
         builtin: { type: boolean }
+        optional: { type: boolean }
         description: { type: string }
         size: { type: string }
         updated: { type: string }

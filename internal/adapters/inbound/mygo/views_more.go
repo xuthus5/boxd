@@ -9,6 +9,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/xuthus5/boxd/control"
+	"github.com/xuthus5/boxd/internal/connectionview"
 	"github.com/xuthus5/boxd/kernel"
 )
 
@@ -29,7 +30,7 @@ func (c *Controller) egressPage(ctx *ui.Context) {
 					{Title: "当前出口", MinWidth: 180},
 					{Title: "成员", Width: 64, Align: ui.End},
 					{Title: "测速间隔", Width: 92, Align: ui.End},
-					{Title: "操作", Width: 106, Fixed: true},
+					{Title: "操作", Width: tableActionColumnWidth(2), Fixed: true},
 				}
 				state := c.tableState("egress-groups")
 				ui.Table(ctx, state, cols, len(groups), func(row, col int) {
@@ -90,7 +91,7 @@ func (c *Controller) egressPage(ctx *ui.Context) {
 					{Title: "名称", Width: 190},
 					{Title: "链路顺序", MinWidth: 300},
 					{Title: "跳点", Width: 64, Align: ui.End},
-					{Title: "操作", Width: 106, Fixed: true},
+					{Title: "操作", Width: tableActionColumnWidth(2), Fixed: true},
 				}
 				state := c.tableState("egress-chains")
 				ui.Table(ctx, state, cols, len(chains), func(row, col int) {
@@ -178,9 +179,9 @@ func (c *Controller) routesPage(ctx *ui.Context) {
 				return
 			}
 			rules := c.snapshot.Routes.Rules
-			orderWidth, nameWidth, matchWidth, actionWidth, targetWidth, statusWidth, operationWidth := float32(72), float32(180), float32(280), float32(92), float32(160), float32(72), float32(76)
+			orderWidth, nameWidth, matchWidth, actionWidth, targetWidth, statusWidth, operationWidth := float32(72), float32(180), float32(280), float32(92), float32(160), float32(72), tableActionColumnWidth(2)
 			if c.narrow {
-				orderWidth, nameWidth, matchWidth, actionWidth, targetWidth, statusWidth, operationWidth = 56, 140, 210, 70, 110, 60, 80
+				orderWidth, nameWidth, matchWidth, actionWidth, targetWidth, statusWidth, operationWidth = 56, 140, 210, 70, 110, 60, tableActionColumnWidth(2)
 			}
 			cols := []ui.TableColumn{
 				{Title: "顺序", Width: orderWidth, Fixed: true},
@@ -361,76 +362,102 @@ func (c *Controller) dnsSlotBlock(ctx *ui.Context, slot, title, hint string, ser
 }
 
 func (c *Controller) ruleSetsPage(ctx *ui.Context) {
-	p := c.colors()
 	c.pageScroll(ctx, func() {
-		c.card(ctx, "rulesets-table", func() {
+		builtinRuleSets, customRuleSets := splitRuleSets(c.snapshot.RuleSets)
+		c.card(ctx, "rulesets-builtin", func() {
+			c.sectionHeader(ctx, "默认内置规则集", fmt.Sprintf("%d 个 · 路由预设依赖", len(builtinRuleSets)), nil)
+			c.ruleSetTable(ctx, "rulesets-builtin-table", builtinRuleSets, false)
+		})
+		c.card(ctx, "rulesets-custom", func() {
 			enabled := 0
-			for _, ruleSet := range c.snapshot.RuleSets {
+			for _, ruleSet := range customRuleSets {
 				if ruleSet.Enabled {
 					enabled++
 				}
 			}
-			c.sectionHeader(ctx, "规则资源", fmt.Sprintf("%d 个规则集 · %d 个已启用", len(c.snapshot.RuleSets), enabled), nil)
-			if len(c.snapshot.RuleSets) == 0 {
-				c.emptyState(ctx, "还没有规则集", "添加 source 或 binary 规则集后即可在路由规则中引用。", nil)
+			c.sectionHeader(ctx, "自定义规则集", fmt.Sprintf("%d 个 · %d 个已启用", len(customRuleSets), enabled), nil)
+			if len(customRuleSets) == 0 {
+				c.emptyState(ctx, "还没有自定义规则集", "添加 source 或 binary 规则集后即可在路由规则中引用。", nil)
 				return
 			}
-			ruleSets := append([]control.RuleSet(nil), c.snapshot.RuleSets...)
-			sort.SliceStable(ruleSets, func(i, j int) bool { return strings.ToLower(ruleSets[i].Name) < strings.ToLower(ruleSets[j].Name) })
-			cols := []ui.TableColumn{
-				{Title: "名称", Width: 190},
-				{Title: "格式", Width: 90},
-				{Title: "大小", Width: 90, Align: ui.End},
-				{Title: "更新时间", Width: 130},
-				{Title: "状态", Width: 100},
-				{Title: "操作", Width: 140, Fixed: true},
-			}
-			state := c.tableState("rulesets")
-			ui.Table(ctx, state, cols, len(ruleSets), func(row, col int) {
-				item := ruleSets[row]
-				switch col {
-				case 0:
-					ui.Row(ctx).Gap(7).AlignItems(ui.Center).Children(func() {
-						ui.Text(ctx, item.Name).FontSize(12.5).FontWeight(600).SingleLine().Tooltip(item.Name)
-						if item.Builtin {
-							c.smallPill(ctx, "内置", p.Violet, p.SurfaceAlt)
-						}
-					})
-				case 1:
-					ui.Text(ctx, string(item.Format)).FontSize(11.5).TextColor(p.TextMuted).SingleLine()
-				case 2:
-					ui.Text(ctx, humanBytes(item.Status.SizeBytes)).FontSize(11.5).TextColor(p.TextMuted).TextAlign(ui.End)
-				case 3:
-					ui.Text(ctx, relativeTime(item.Status.UpdatedAt)).FontSize(11.5).TextColor(p.TextMuted).SingleLine()
-				case 4:
-					status := boolLabel(item.Enabled, "启用", "停用")
-					tone := p.Success
-					fill := p.SuccessSoft
-					if !item.Enabled {
-						tone, fill = p.TextMuted, p.SurfaceAlt
-					}
-					if item.Status.Error != "" {
-						status, tone, fill = "刷新失败", p.Danger, p.DangerSoft
-					}
-					c.smallPill(ctx, status, tone, fill)
-				case 5:
-					ui.Row(ctx).Gap(4).Children(func() {
-						if c.iconAction(ctx, iconEdit, "编辑规则集 "+item.Name, false).Clicked() {
-							c.openEditor(editorRuleSet, item.Name)
-						}
-						if c.iconAction(ctx, iconRefresh, "刷新规则集 "+item.Name, false).Clicked() {
-							c.refreshRuleSet(item.Name)
-						}
-						if !item.Builtin {
-							if c.iconAction(ctx, iconTrash, "删除规则集 "+item.Name, true).Clicked() {
-								c.askDelete("ruleset", item.Name, item.Name)
-							}
-						}
-					})
-				}
-			}).Grow(1).Height(c.tableHeightForRows(ctx, len(ruleSets)))
+			c.ruleSetTable(ctx, "rulesets-custom-table", customRuleSets, true)
 		})
 	})
+}
+
+func splitRuleSets(ruleSets []control.RuleSet) ([]control.RuleSet, []control.RuleSet) {
+	builtin := make([]control.RuleSet, 0, len(ruleSets))
+	custom := make([]control.RuleSet, 0, len(ruleSets))
+	for _, ruleSet := range ruleSets {
+		if ruleSet.Builtin {
+			builtin = append(builtin, ruleSet)
+		} else {
+			custom = append(custom, ruleSet)
+		}
+	}
+	sort.SliceStable(builtin, func(i, j int) bool { return strings.ToLower(builtin[i].Name) < strings.ToLower(builtin[j].Name) })
+	sort.SliceStable(custom, func(i, j int) bool { return strings.ToLower(custom[i].Name) < strings.ToLower(custom[j].Name) })
+	return builtin, custom
+}
+
+func (c *Controller) ruleSetTable(ctx *ui.Context, key string, ruleSets []control.RuleSet, allowDelete bool) {
+	p := c.colors()
+	actionWidth := tableActionColumnWidth(2)
+	if allowDelete {
+		actionWidth = tableActionColumnWidth(3)
+	}
+	cols := []ui.TableColumn{
+		{Title: "名称", Width: 190},
+		{Title: "格式", Width: 90},
+		{Title: "大小", Width: 90, Align: ui.End},
+		{Title: "更新时间", Width: 130},
+		{Title: "状态", Width: 100},
+		{Title: "操作", Width: actionWidth, Fixed: true},
+	}
+	state := c.tableState(key)
+	ui.Table(ctx, state, cols, len(ruleSets), func(row, col int) {
+		item := ruleSets[row]
+		switch col {
+		case 0:
+			ui.Row(ctx).Gap(7).AlignItems(ui.Center).Children(func() {
+				ui.Text(ctx, item.Name).FontSize(12.5).FontWeight(600).SingleLine().Tooltip(item.Name)
+				if item.Builtin {
+					c.smallPill(ctx, "内置", p.Violet, p.SurfaceAlt)
+				}
+			})
+		case 1:
+			ui.Text(ctx, string(item.Format)).FontSize(11.5).TextColor(p.TextMuted).SingleLine()
+		case 2:
+			ui.Text(ctx, humanBytes(item.Status.SizeBytes)).FontSize(11.5).TextColor(p.TextMuted).TextAlign(ui.End)
+		case 3:
+			ui.Text(ctx, relativeTime(item.Status.UpdatedAt)).FontSize(11.5).TextColor(p.TextMuted).SingleLine()
+		case 4:
+			status := boolLabel(item.Enabled, "启用", "停用")
+			tone := p.Success
+			fill := p.SuccessSoft
+			if !item.Enabled {
+				tone, fill = p.TextMuted, p.SurfaceAlt
+			}
+			if item.Status.Error != "" {
+				status, tone, fill = "刷新失败", p.Danger, p.DangerSoft
+			}
+			c.smallPill(ctx, status, tone, fill)
+		case 5:
+			ui.Row(ctx).Gap(4).Children(func() {
+				if c.iconAction(ctx, iconEdit, "编辑规则集 "+item.Name, false).Clicked() {
+					c.openEditor(editorRuleSet, item.Name)
+				}
+				if c.iconAction(ctx, iconRefresh, "刷新规则集 "+item.Name, false).Clicked() {
+					c.refreshRuleSet(item.Name)
+				}
+				if allowDelete && !item.Builtin {
+					if c.iconAction(ctx, iconTrash, "删除规则集 "+item.Name, true).Clicked() {
+						c.askDelete("ruleset", item.Name, item.Name)
+					}
+				}
+			})
+		}
+	}).Grow(1).Height(c.tableHeightForRows(ctx, len(ruleSets)))
 }
 
 func (c *Controller) logsPage(ctx *ui.Context) {
@@ -512,10 +539,10 @@ func (c *Controller) connectionsPage(ctx *ui.Context) {
 			conns := append([]kernel.Connection(nil), c.snapshot.Connections...)
 			sort.Slice(conns, func(i, j int) bool { return conns[i].StartedAt.After(conns[j].StartedAt) })
 			networkWidth, sourceWidth, targetWidth, outboundWidth := float32(62), float32(180), float32(240), float32(130)
-			ruleWidth, processWidth, trafficWidth, actionWidth := float32(130), float32(140), float32(90), float32(58)
+			ruleWidth, processWidth, trafficWidth, actionWidth := float32(130), float32(140), float32(90), tableActionColumnWidth(1)
 			if c.narrow {
 				networkWidth, sourceWidth, targetWidth, outboundWidth = 64, 120, 160, 90
-				ruleWidth, processWidth, trafficWidth, actionWidth = 80, 80, 64, 50
+				ruleWidth, processWidth, trafficWidth, actionWidth = 80, 80, 64, tableActionColumnWidth(1)
 			}
 			cols := []ui.TableColumn{
 				{Title: "网络", Width: networkWidth},
@@ -530,6 +557,7 @@ func (c *Controller) connectionsPage(ctx *ui.Context) {
 			state := c.tableState("connections")
 			ui.Table(ctx, state, cols, len(conns), func(row, col int) {
 				conn := conns[row]
+				labels := connectionview.Describe(conn, c.snapshot.Routes, c.snapshot.Inbounds, c.snapshot.Catalog)
 				switch col {
 				case 0:
 					c.smallPill(ctx, strings.ToUpper(conn.Network), p.Sky, p.SurfaceAlt)
@@ -538,9 +566,24 @@ func (c *Controller) connectionsPage(ctx *ui.Context) {
 				case 2:
 					tableMonoCell(ctx, conn.Target, p.Text)
 				case 3:
-					ui.Text(ctx, conn.Outbound).FontSize(11.5).TextColor(p.TextMuted).SingleLine().Tooltip(conn.Outbound)
+					text := labels.Outbound
+					tone := p.TextMuted
+					switch labels.Decision {
+					case connectionview.DecisionDirect:
+						tone = p.Success
+					case connectionview.DecisionProxy:
+						tone = p.Accent
+						text = "代理 · " + text
+					case connectionview.DecisionReject:
+						tone = p.Danger
+					}
+					ui.Text(ctx, text).FontSize(11.5).TextColor(tone).SingleLine().Tooltip(labels.OutboundHint)
 				case 4:
-					ui.Text(ctx, valueOrDash(conn.Rule)).FontSize(11.5).TextColor(p.TextMuted).SingleLine().Tooltip(conn.Rule)
+					tone := p.Text
+					if labels.Rule == "默认出口" {
+						tone = p.TextMuted
+					}
+					ui.Text(ctx, valueOrDash(labels.Rule)).FontSize(11.5).TextColor(tone).SingleLine().Tooltip(labels.RuleHint)
 				case 5:
 					ui.Text(ctx, valueOrDash(conn.Process)).FontSize(11.5).TextColor(p.TextMuted).SingleLine().Tooltip(conn.Process)
 				case 6:

@@ -75,6 +75,18 @@ func (c *Controller) iconAction(ctx *ui.Context, icon *ui.SVG, label string, dan
 	})
 }
 
+// tableActionColumnWidth returns the width an action column needs to show
+// buttons icon actions without clipping. Each icon action is 32 DIPs wide,
+// actions sit 4 DIPs apart, and a table cell pads 10 DIPs on each side at
+// the default theme spacing. The extra 4 DIPs keep the last button clear
+// of the cell's clip edge.
+func tableActionColumnWidth(buttons int) float32 {
+	if buttons <= 0 {
+		return 0
+	}
+	return float32(buttons*32+(buttons-1)*4) + 24
+}
+
 func (c *Controller) labeledAction(ctx *ui.Context, icon *ui.SVG, label string, primary bool) ui.Element {
 	p := c.colors()
 	button := ui.ButtonBase(ctx).Key("action-"+label).Label(label).Height(34).Padding(0, 13).Radius(9).

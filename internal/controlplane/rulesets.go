@@ -76,6 +76,7 @@ func (s *RuleSetService) Save(ctx context.Context, definition control.RuleSetDef
 	}
 	definition.Builtin = false
 	state, err := s.profile.update(ctx, "rulesets.save", func(state *control.DesiredState) error {
+		state.RemovedRuleSets = withoutRuleSetName(state.RemovedRuleSets, definition.Name)
 		for index := range state.RuleSets {
 			if state.RuleSets[index].Name != definition.Name {
 				continue
@@ -83,6 +84,7 @@ func (s *RuleSetService) Save(ctx context.Context, definition control.RuleSetDef
 			if state.RuleSets[index].Builtin {
 				return kernel.NewError(kernel.ErrCodeConflict, "rulesets.save", fmt.Sprintf("built-in rule set %q cannot be modified", definition.Name))
 			}
+			definition.Optional = state.RuleSets[index].Optional
 			state.RuleSets[index] = definition
 			return nil
 		}
@@ -121,8 +123,8 @@ func (s *RuleSetService) Patch(ctx context.Context, name string, patch control.R
 			if definition.Name != name {
 				continue
 			}
-			if definition.Builtin {
-				return kernel.NewError(kernel.ErrCodeConflict, "rulesets.patch", fmt.Sprintf("built-in rule set %q cannot be modified", name))
+			if definition.Builtin && !definition.Optional {
+				return kernel.NewError(kernel.ErrCodeConflict, "rulesets.patch", fmt.Sprintf("required built-in rule set %q cannot be modified", name))
 			}
 			if patch.Enabled != nil {
 				definition.Enabled = *patch.Enabled
@@ -152,10 +154,13 @@ func (s *RuleSetService) Delete(ctx context.Context, name string) error {
 			if state.RuleSets[index].Name != name {
 				continue
 			}
-			if state.RuleSets[index].Builtin {
+			if state.RuleSets[index].Builtin && !state.RuleSets[index].Optional {
 				return kernel.NewError(kernel.ErrCodeConflict, "rulesets.delete", fmt.Sprintf("built-in rule set %q cannot be deleted", name))
 			}
 			state.RuleSets = append(state.RuleSets[:index], state.RuleSets[index+1:]...)
+			if seededRuleSet(name) {
+				state.RemovedRuleSets = normalizeUniqueStrings(append(state.RemovedRuleSets, name))
+			}
 			return nil
 		}
 		return notFound("rule set", name)
@@ -303,11 +308,31 @@ func ruleSetView(definition control.RuleSetDefinition, status control.RuleSetSta
 		status.Name = definition.Name
 	}
 	return control.RuleSet{
-		Name:    definition.Name,
-		URL:     definition.URL,
-		Format:  definition.Format,
-		Enabled: definition.Enabled,
-		Builtin: definition.Builtin,
-		Status:  status,
+		Name:     definition.Name,
+		URL:      definition.URL,
+		Format:   definition.Format,
+		Enabled:  definition.Enabled,
+		Builtin:  definition.Builtin,
+		Optional: definition.Optional,
+		Status:   status,
 	}
+}
+
+func seededRuleSet(name string) bool {
+	for _, definition := range control.DefaultRuleSetDefinitions() {
+		if definition.Name == name {
+			return true
+		}
+	}
+	return false
+}
+
+func withoutRuleSetName(names []string, name string) []string {
+	result := make([]string, 0, len(names))
+	for _, candidate := range names {
+		if candidate != name {
+			result = append(result, candidate)
+		}
+	}
+	return result
 }

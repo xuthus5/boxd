@@ -53,7 +53,22 @@ func (s *Server) handleConnections(w http.ResponseWriter, r *http.Request) {
 		s.writeServiceError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, makeConnectionViews(connections, time.Now().UTC()))
+	routes, err := s.app.Routes().Get(r.Context())
+	if err != nil {
+		s.writeServiceError(w, r, err)
+		return
+	}
+	inbounds, err := s.app.Inbounds().List(r.Context())
+	if err != nil {
+		s.writeServiceError(w, r, err)
+		return
+	}
+	catalog, err := s.app.Egress().Catalog(r.Context())
+	if err != nil {
+		s.writeServiceError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, makeConnectionViews(connections, routes, inbounds, catalog, time.Now().UTC()))
 }
 
 func (s *Server) handleCloseConnection(w http.ResponseWriter, r *http.Request) {

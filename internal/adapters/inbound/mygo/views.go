@@ -550,7 +550,7 @@ func (c *Controller) subscriptionsPage(ctx *ui.Context) {
 			subs := append([]control.Subscription(nil), c.snapshot.Subscriptions...)
 			nameWidth, nodeWidth, intervalWidth, syncWidth, statusWidth, actionWidth := float32(190), float32(70), float32(92), float32(112), float32(80), float32(140)
 			if c.narrow {
-				nameWidth, nodeWidth, intervalWidth, syncWidth, statusWidth, actionWidth = 136, 54, 84, 78, 58, 104
+				nameWidth, nodeWidth, intervalWidth, syncWidth, statusWidth, actionWidth = 136, 54, 84, 78, 58, tableActionColumnWidth(3)
 			}
 			cols := []ui.TableColumn{
 				{Title: "名称", Width: nameWidth},
@@ -643,9 +643,9 @@ func (c *Controller) nodesPage(ctx *ui.Context) {
 			}
 			nodes := append([]control.Node(nil), c.snapshot.Catalog.Nodes...)
 			sort.SliceStable(nodes, func(i, j int) bool { return strings.ToLower(nodes[i].Name) < strings.ToLower(nodes[j].Name) })
-			nameWidth, protocolWidth, portWidth, groupWidth, testsWidth, actionWidth := float32(210), float32(104), float32(64), float32(160), float32(140), float32(106)
+			nameWidth, protocolWidth, portWidth, groupWidth, testsWidth, actionWidth := float32(210), float32(104), float32(64), float32(160), float32(140), tableActionColumnWidth(3)
 			if c.narrow {
-				nameWidth, protocolWidth, portWidth, groupWidth, testsWidth, actionWidth = 130, 80, 48, 100, 90, 104
+				nameWidth, protocolWidth, portWidth, groupWidth, testsWidth, actionWidth = 130, 80, 48, 100, 90, tableActionColumnWidth(3)
 			}
 			cols := []ui.TableColumn{
 				{Title: "名称", Width: nameWidth},

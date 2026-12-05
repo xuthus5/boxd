@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/xuthus5/boxd/control"
+	"github.com/xuthus5/boxd/internal/connectionview"
 	"github.com/xuthus5/boxd/internal/logtext"
 	"github.com/xuthus5/boxd/kernel"
 )
@@ -173,6 +174,7 @@ type ruleSetView struct {
 	Format      control.RuleSetFormat `json:"format"`
 	Enabled     bool                  `json:"enabled"`
 	Builtin     bool                  `json:"builtin"`
+	Optional    bool                  `json:"optional"`
 	Description string                `json:"description"`
 	Size        string                `json:"size"`
 	Updated     string                `json:"updated"`
@@ -204,7 +206,13 @@ type connectionView struct {
 	Network       string     `json:"network"`
 	Source        string     `json:"source"`
 	Outbound      string     `json:"outbound"`
+	OutboundLabel string     `json:"outbound_label"`
+	OutboundHint  string     `json:"outbound_hint"`
 	Rule          string     `json:"rule"`
+	RuleIndex     int        `json:"rule_index"`
+	RuleLabel     string     `json:"rule_label"`
+	RuleHint      string     `json:"rule_hint"`
+	Decision      string     `json:"decision"`
 	Process       string     `json:"process"`
 	Upload        string     `json:"upload"`
 	Download      string     `json:"download"`
@@ -326,7 +334,7 @@ func (s *Server) buildSnapshot(ctx context.Context) (snapshotView, error) {
 			groupByNode[member] = append(groupByNode[member], group.ID)
 		}
 	}
-	connectionViews := makeConnectionViews(connections, now)
+	connectionViews := makeConnectionViews(connections, routes, inbounds, catalog, now)
 	observation, err := s.app.Observability().Snapshot(ctx)
 	if err != nil {
 		return snapshotView{}, err
@@ -712,6 +720,7 @@ func makeDNSSlot(label, key string, server control.DNSServerConfig, probe contro
 func makeRuleSetViews(ruleSets []control.RuleSet, now time.Time) []ruleSetView {
 	descriptions := map[string]string{
 		"geosite-cn": "中国大陆域名", "geoip-cn": "中国大陆 IP", "geosite-ads": "广告与追踪域名",
+		"geoip-cn-loyalsoldier": "Loyalsoldier 中国大陆 IP（周更，运营商数据）",
 	}
 	result := make([]ruleSetView, 0, len(ruleSets))
 	for _, ruleSet := range ruleSets {
@@ -732,7 +741,7 @@ func makeRuleSetViews(ruleSets []control.RuleSet, now time.Time) []ruleSetView {
 		}
 		result = append(result, ruleSetView{
 			Name: ruleSet.Name, URL: sanitizeURL(ruleSet.URL), Format: ruleSet.Format, Enabled: ruleSet.Enabled,
-			Builtin: ruleSet.Builtin, Description: descriptions[ruleSet.Name], Size: ruleSetSize(ruleSet.Status.SizeBytes), Updated: updated,
+			Builtin: ruleSet.Builtin, Optional: ruleSet.Optional, Description: descriptions[ruleSet.Name], Size: ruleSetSize(ruleSet.Status.SizeBytes), Updated: updated,
 			SHA: sha, Status: status, Error: ruleSet.Status.Error,
 		})
 		if !ruleSet.Status.UpdatedAt.IsZero() {
@@ -840,9 +849,10 @@ func makeSettingsMap(settings []control.Setting) map[string]string {
 	return defaults
 }
 
-func makeConnectionViews(connections []kernel.Connection, now time.Time) []connectionView {
+func makeConnectionViews(connections []kernel.Connection, routes control.RouteProfile, inbounds []control.InboundProfile, catalog control.EgressCatalog, now time.Time) []connectionView {
 	result := make([]connectionView, 0, len(connections))
 	for _, connection := range connections {
+		labels := connectionview.Describe(connection, routes, inbounds, catalog)
 		startedAt := connection.StartedAt.UTC()
 		duration := time.Duration(0)
 		var started *time.Time
@@ -855,8 +865,10 @@ func makeConnectionViews(connections []kernel.Connection, now time.Time) []conne
 		result = append(result, connectionView{
 			ID: strconv.FormatInt(connection.ID, 10), NumericID: connection.ID, Target: connection.Target,
 			Inbound: connection.Inbound, Network: connection.Network, Source: connection.Source,
-			Outbound: connection.Outbound, Rule: connection.Rule, Process: connection.Process,
-			Upload: formatBytes(connection.Upload), Download: formatBytes(connection.Download), Duration: formatDuration(duration),
+			Outbound: connection.Outbound, OutboundLabel: labels.Outbound, OutboundHint: labels.OutboundHint,
+			Rule: connection.Rule, RuleIndex: connection.RuleIndex, RuleLabel: labels.Rule, RuleHint: labels.RuleHint, Decision: labels.Decision,
+			Process: connection.Process,
+			Upload:  formatBytes(connection.Upload), Download: formatBytes(connection.Download), Duration: formatDuration(duration),
 			UploadBytes: connection.Upload, DownloadBytes: connection.Download, StartedAt: started,
 		})
 	}

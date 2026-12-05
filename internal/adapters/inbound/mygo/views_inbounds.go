@@ -57,7 +57,7 @@ func (c *Controller) inboundsSettingsSection(ctx *ui.Context) {
 		{Title: "监听 / 接口", MinWidth: 250},
 		{Title: "UDP", Width: 70},
 		{Title: "状态", Width: 82},
-		{Title: "操作", Width: 58, Fixed: true},
+		{Title: "操作", Width: tableActionColumnWidth(1), Fixed: true},
 	}
 	state := c.tableState("inbounds")
 	ui.Table(ctx, state, cols, len(inbounds), func(row, col int) {

@@ -33,7 +33,7 @@ func TestApplicationAssemblyAndPersistence(t *testing.T) {
 		app.Control.RuleSets() == nil || app.WebAuthRepository() == nil {
 		t.Fatal("full application facade returned a nil module")
 	}
-	if ruleSets, err := app.Control.RuleSets().List(ctx); err != nil || len(ruleSets) != 3 {
+	if ruleSets, err := app.Control.RuleSets().List(ctx); err != nil || len(ruleSets) != 4 {
 		t.Fatalf("default rule sets = %+v, %v", ruleSets, err)
 	}
 	if current, err := app.Control.Config().Read(ctx); err != nil || current.Revision == "" {

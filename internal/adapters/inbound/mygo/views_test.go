@@ -284,6 +284,27 @@ func TestNarrowTablesKeepRowActionsInsideViewport(t *testing.T) {
 	}
 }
 
+func TestConnectionsShowFriendlyRuleAndOutboundLabels(t *testing.T) {
+	controller := newViewTestController(ControllerOptions{})
+	controller.page = pageConnections
+	controller.snapshot.Kernel.State = kernel.StateRunning
+	controller.snapshot.Routes.DefaultEgress = control.EgressRef{Kind: control.EgressKindGroup, ID: "group-1"}
+	controller.snapshot.Connections = []kernel.Connection{{
+		ID: 1, Network: "tcp", Source: "127.0.0.1:1234", Target: "github.com:443",
+		Outbound: control.GroupTag("group-1"), Rule: "final", RuleIndex: -1,
+	}}
+	tester := ui.NewTester(controller.View, 1320, 860)
+	texts := strings.Join(tester.Texts(), "\n")
+	if !strings.Contains(texts, "默认出口") {
+		t.Fatalf("connection list did not label final as default egress; texts=%q", texts)
+	}
+	if !strings.Contains(texts, "代理 · Auto Select / Tokyo Edge") {
+		t.Fatalf("connection list did not resolve the outbound tag; texts=%q", texts)
+	}
+	if strings.Contains(texts, "final") {
+		t.Fatalf("connection list still exposes the raw final placeholder; texts=%q", texts)
+	}
+}
 func TestThemeToggleNotifiesDesktopHost(t *testing.T) {
 	var persisted bool
 	controller := newViewTestController(ControllerOptions{OnThemeChange: func(dark bool) error {

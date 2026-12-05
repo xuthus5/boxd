@@ -1730,10 +1730,15 @@ function subscriptionsView() {
   `;
 }
 
-function rulesetRows() {
+function rulesetRows(kind) {
   const query = state.rulesetQuery.trim().toLowerCase();
-  const filtered = state.ruleSets.filter((item) => !query || [item.name, item.description, item.format, item.sha].join(' ').toLowerCase().includes(query));
-  if (!filtered.length) return `<tr><td colspan="8"><div class="empty-state"><span class="empty-icon">${icon('search')}</span><strong>没有匹配的规则集</strong><span>尝试其他名称或 SHA 前缀</span></div></td></tr>`;
+  const base = state.ruleSets.filter((item) => kind === 'builtin' ? item.builtin : !item.builtin);
+  const filtered = base.filter((item) => !query || [item.name, item.description, item.format, item.sha].join(' ').toLowerCase().includes(query));
+  if (!filtered.length) {
+    const title = query ? '没有匹配的规则集' : kind === 'builtin' ? '没有默认规则集' : '还没有自定义规则集';
+    const hint = query ? '尝试其他名称或 SHA 前缀' : kind === 'builtin' ? '默认规则集会在启动时自动补齐' : '点击右上角“新建规则集”添加';
+    return `<tr><td colspan="8"><div class="empty-state"><span class="empty-icon">${icon('search')}</span><strong>${title}</strong><span>${hint}</span></div></td></tr>`;
+  }
   return filtered.map((item) => `
     <tr class="${item.builtin ? '' : 'custom-ruleset'}">
       <td><div class="ruleset-name" title="${escapeHtml(item.name)} · ${escapeHtml(item.description)}"><span class="ruleset-icon">${icon(item.builtin ? 'database' : 'sparkles')}</span><div class="cell-primary"><strong>${escapeHtml(item.name)}</strong><span>${escapeHtml(item.description)}</span></div></div></td>
@@ -1743,11 +1748,10 @@ function rulesetRows() {
       <td class="muted nowrap">${escapeHtml(item.updated)}</td>
       <td class="mono faint nowrap" title="${escapeHtml(item.sha)}">${escapeHtml(item.sha)}</td>
       <td><span class="dot-word"><span class="status-dot ${item.status === 'ready' && item.enabled ? 'is-online' : 'is-idle'}"></span>${item.enabled ? statusText(item.status) : '已停用'}</span></td>
-      <td><div class="cell-actions"><button class="switch switch-sm ${item.enabled ? 'is-on' : ''}" data-action="toggle-ruleset" data-name="${escapeHtml(item.name)}" role="switch" aria-checked="${item.enabled}" aria-label="切换 ${escapeHtml(item.name)}" ${item.builtin ? 'disabled title="内置规则集不可修改"' : ''}></button><button class="btn btn-sm btn-icon-only" data-action="refresh-ruleset" data-name="${escapeHtml(item.name)}" title="刷新规则集" aria-label="刷新规则集 ${escapeHtml(item.name)}">${icon('refresh')}</button><button class="btn btn-sm btn-icon-only" data-action="ruleset-detail" data-name="${escapeHtml(item.name)}" title="查看详情" aria-label="查看规则集详情 ${escapeHtml(item.name)}">${icon('more')}</button>${item.builtin ? '' : `<button class="btn btn-sm btn-danger" data-action="delete-ruleset" data-name="${escapeHtml(item.name)}" title="删除规则集" aria-label="删除规则集 ${escapeHtml(item.name)}">${icon('trash')}删除</button>`}</div></td>
+      <td><div class="cell-actions"><button class="switch switch-sm ${item.enabled ? 'is-on' : ''}" data-action="toggle-ruleset" data-name="${escapeHtml(item.name)}" role="switch" aria-checked="${item.enabled}" aria-label="切换 ${escapeHtml(item.name)}" ${item.builtin && !item.optional ? 'disabled title="内置规则集不可修改"' : ''}></button><button class="btn btn-sm btn-icon-only" data-action="refresh-ruleset" data-name="${escapeHtml(item.name)}" title="刷新规则集" aria-label="刷新规则集 ${escapeHtml(item.name)}">${icon('refresh')}</button><button class="btn btn-sm btn-icon-only" data-action="ruleset-detail" data-name="${escapeHtml(item.name)}" title="查看详情" aria-label="查看规则集详情 ${escapeHtml(item.name)}">${icon('more')}</button>${item.builtin ? '' : `<button class="btn btn-sm btn-danger" data-action="delete-ruleset" data-name="${escapeHtml(item.name)}" title="删除规则集" aria-label="删除规则集 ${escapeHtml(item.name)}">${icon('trash')}删除</button>`}</div></td>
     </tr>
   `).join('');
 }
-
 function rulesetsView() {
   const readyCount = state.ruleSets.filter((item) => item.status === 'ready').length;
   const errorCount = state.ruleSets.filter((item) => item.status === 'error').length;
@@ -1780,10 +1784,18 @@ function rulesetsView() {
             <div class="toolbar-left"><label class="filter-input">${icon('search')}<input type="search" value="${escapeHtml(state.rulesetQuery)}" placeholder="搜索规则集或 SHA" data-filter="rulesets" aria-label="搜索规则集"></label><span class="soft-count">${state.ruleSets.length} 个规则集</span></div>
             <div class="toolbar-right"><span class="tag ${verificationTone}"><span class="status-dot ${verificationDot}"></span>${escapeHtml(verificationLabel)}</span></div>
           </div>
-          <div class="table-wrap" role="region" aria-label="规则集列表" tabindex="0">
+          <div class="card-head"><div class="card-head-copy"><h2>默认内置规则集</h2><p>路由预设依赖，随版本维护，不可删除</p></div></div>
+          <div class="table-wrap" role="region" aria-label="默认内置规则集列表" tabindex="0">
             <table class="data-table ruleset-table">
               <thead><tr><th>规则集</th><th>来源</th><th>格式</th><th>大小</th><th>更新时间</th><th>SHA</th><th>状态</th><th class="is-right">操作</th></tr></thead>
-              <tbody id="rulesets-body">${rulesetRows()}</tbody>
+              <tbody id="rulesets-body">${rulesetRows('builtin')}</tbody>
+            </table>
+          </div>
+          <div class="card-head" style="margin-top:18px"><div class="card-head-copy"><h2>自定义规则集</h2><p>可编辑、刷新或删除，默认不参与路由</p></div></div>
+          <div class="table-wrap" role="region" aria-label="自定义规则集列表" tabindex="0">
+            <table class="data-table ruleset-table">
+              <thead><tr><th>规则集</th><th>来源</th><th>格式</th><th>大小</th><th>更新时间</th><th>SHA</th><th>状态</th><th class="is-right">操作</th></tr></thead>
+              <tbody id="rulesets-custom-body">${rulesetRows('custom')}</tbody>
             </table>
           </div>
         </article>
@@ -1805,16 +1817,22 @@ function rulesetsView() {
   `;
 }
 
+function connectionDecisionClass(decision) {
+  if (decision === '直连') return 'is-mint';
+  if (decision === '代理') return 'is-sky';
+  if (decision === '拒绝') return 'is-rose';
+  return 'is-solid';
+}
 function connectionRows() {
   const query = state.connQuery.trim().toLowerCase();
-  const filtered = state.connections.filter((item) => !query || [item.target, item.id, item.outbound, item.rule, item.process].join(' ').toLowerCase().includes(query));
+  const filtered = state.connections.filter((item) => !query || [item.target, item.id, item.outbound, item.outbound_label, item.rule, item.rule_label, item.decision, item.process].join(' ').toLowerCase().includes(query));
   if (!filtered.length) return `<tr><td colspan="8"><div class="empty-state"><span class="empty-icon">${icon('activity')}</span><strong>${state.connections.length ? '没有匹配的连接' : state.kernel.state === 'running' ? '当前没有活动连接' : '内核未运行'}</strong><span>${state.connections.length ? '尝试调整筛选条件' : state.kernel.state === 'running' ? '新连接会实时显示在这里' : '启动内核后才会产生连接快照'}</span></div></td></tr>`;
   return filtered.map((item) => `
     <tr>
       <td><div class="conn-target" title="${escapeHtml(item.target)} · ${escapeHtml(item.source || item.id)}"><strong>${escapeHtml(item.target)}</strong><span>${escapeHtml(item.source || item.id)}</span></div></td>
       <td title="${escapeHtml(item.inbound)}"><span class="tag is-solid">${escapeHtml(item.inbound)}</span></td>
-      <td title="${escapeHtml(item.outbound)}">${escapeHtml(item.outbound)}</td>
-      <td class="muted" title="${escapeHtml(item.rule)}">${escapeHtml(item.rule)}</td>
+      <td title="${escapeHtml(item.outbound_hint || item.outbound)}"><span class="tag ${connectionDecisionClass(item.decision)}">${escapeHtml(item.decision || '未知')}</span>${item.outbound_label && item.outbound_label !== item.decision ? ' ' + escapeHtml(item.outbound_label) : ''}</td>
+      <td class="muted" title="${escapeHtml(item.rule_hint || item.rule)}">${escapeHtml(item.rule_label || item.rule)}</td>
       <td class="mono" title="${escapeHtml(item.process || '—')}">${escapeHtml(item.process || '—')}</td>
       <td class="mono nowrap">${escapeHtml(item.upload)} / ${escapeHtml(item.download)}</td>
       <td class="mono nowrap muted">${escapeHtml(item.duration)}</td>
@@ -2632,6 +2650,13 @@ function targetOptions(selected = '') {
   ].join('');
 }
 
+function targetOptionsForAction(action, selected = '') {
+  if (action === 'direct' || action === 'reject') {
+    return `<option value="${action}:">${action === 'direct' ? '直连' : '拒绝'}</option>`;
+  }
+  return targetOptions(selected);
+}
+
 function describeRuleForForm(rule) {
   const fields = [
     ['domain_suffix', 'domain_suffixes'],
@@ -2679,6 +2704,8 @@ function openFormModal(kind, id = '') {
   const chain = kind === 'chain' && id ? state.chains.find((item) => item.id === id) : null;
   const subscription = kind === 'subscription' && id ? state.subscriptions.find((item) => item.id === id) : null;
   const ruleForm = rule ? describeRuleForForm(rule) : { type: 'domain_suffix', values: '' };
+  const ruleAction = rule?.route_action || 'egress';
+  const ruleTarget = rule?.egress?.kind && rule?.egress?.id ? `${rule.egress.kind}:${rule.egress.id}` : '';
   const subscriptionInterval = subscription?.interval || 21600;
   const intervalValues = [...new Set([0, 3600, 21600, 86400, subscriptionInterval])].sort((left, right) => left - right);
   const intervalLabels = { 0: '不自动刷新', 3600: '每 1 小时', 21600: '每 6 小时', 86400: '每天' };
@@ -2722,7 +2749,7 @@ function openFormModal(kind, id = '') {
           ['egress', '转发到出口'], ['direct', '直连'], ['reject', '拒绝'],
         ].map(([value, label]) => `<option value="${value}" ${(rule?.route_action || 'egress') === value ? 'selected' : ''}>${label}</option>`).join('')}</select></label>
         <label class="field full"><span>匹配值</span><textarea class="textarea" id="form-rule-values" rows="4" placeholder="每行一个值，例如 openai.com" required>${escapeHtml(ruleForm.values)}</textarea></label>
-        <label class="field full"><span>出口目标</span><select class="select" id="form-rule-target" ${rule?.route_action === 'direct' || rule?.route_action === 'reject' ? 'disabled' : ''}>${targetOptions(rule?.egress?.kind && rule?.egress?.id ? `${rule.egress.kind}:${rule.egress.id}` : '')}</select></label>
+        <label class="field full"><span>出口目标</span><select class="select" id="form-rule-target" ${ruleAction !== 'egress' ? 'disabled' : ''}>${targetOptionsForAction(ruleAction, ruleTarget)}</select></label>
       </div>${rule ? `<div class="modal-callout danger" style="margin-top:13px">${icon('alert')}<span>删除规则会立即生成新的运行时配置，正在使用该规则的连接不受影响。</span></div>` : ''}`,
     },
     group: {
@@ -2887,8 +2914,11 @@ function updateNodeRows() {
 }
 
 function updateRulesetRows() {
-  const body = document.getElementById('rulesets-body');
-  if (body) body.innerHTML = rulesetRows();
+  const bodies = [['rulesets-body', 'builtin'], ['rulesets-custom-body', 'custom']];
+  for (const [id, kind] of bodies) {
+    const body = document.getElementById(id);
+    if (body) body.innerHTML = rulesetRows(kind);
+  }
 }
 
 function updateConnectionRows() {
@@ -3768,7 +3798,12 @@ document.addEventListener('change', async (event) => {
   }
   if (event.target.id === 'form-rule-action') {
     const target = document.getElementById('form-rule-target');
-    if (target) target.disabled = event.target.value !== 'egress';
+    if (target) {
+      const action = event.target.value;
+      target.innerHTML = targetOptionsForAction(action, '');
+      target.disabled = action !== 'egress';
+    }
+    return;
   }
 });
 

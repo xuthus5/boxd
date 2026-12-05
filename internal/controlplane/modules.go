@@ -468,6 +468,39 @@ func (s *RouteService) SetPresets(ctx context.Context, presets control.RoutePres
 	return state.Routes, nil
 }
 
+// normalizeRouteRuleEgress keeps direct and reject actions self-consistent:
+// their target egress is the action itself, never a proxy selection.
+func normalizeRouteRuleEgress(rule *control.RouteRule) {
+	switch rule.Action {
+	case control.RouteActionDirect:
+		rule.Egress = control.EgressRef{Kind: control.EgressKindDirect}
+	case control.RouteActionReject:
+		rule.Egress = control.EgressRef{Kind: control.EgressKindReject}
+	}
+}
+
+// enableRuleSetsReferencedByRules makes an explicit route reference win over a
+// rule set's default disabled state. Referencing a rule set in an enabled route
+// rule is an explicit request to use it.
+func enableRuleSetsReferencedByRules(state *control.DesiredState, rules []control.RouteRule) {
+	for _, rule := range rules {
+		if rule.Disabled {
+			continue
+		}
+		for _, name := range rule.Match.RuleSets {
+			name = strings.TrimSpace(name)
+			if name == "" {
+				continue
+			}
+			for index := range state.RuleSets {
+				if state.RuleSets[index].Name == name && !state.RuleSets[index].Enabled {
+					state.RuleSets[index].Enabled = true
+				}
+			}
+		}
+	}
+}
+
 func (s *RouteService) SaveRule(ctx context.Context, rule control.RouteRule) (control.RouteRule, error) {
 	if rule.ID == "" {
 		id, err := s.profile.nextID("rule")
@@ -476,7 +509,9 @@ func (s *RouteService) SaveRule(ctx context.Context, rule control.RouteRule) (co
 		}
 		rule.ID = id
 	}
+	normalizeRouteRuleEgress(&rule)
 	state, err := s.profile.update(ctx, "routes.save_rule", func(state *control.DesiredState) error {
+		enableRuleSetsReferencedByRules(state, []control.RouteRule{rule})
 		for index := range state.Routes.Rules {
 			if state.Routes.Rules[index].ID == rule.ID {
 				state.Routes.Rules[index] = rule
@@ -520,6 +555,8 @@ func (s *RouteService) PatchRule(ctx context.Context, id string, patch control.R
 			if patch.Egress != nil {
 				rule.Egress = *patch.Egress
 			}
+			normalizeRouteRuleEgress(rule)
+			enableRuleSetsReferencedByRules(state, []control.RouteRule{*rule})
 			saved = *rule
 			return nil
 		}
@@ -547,6 +584,7 @@ func (s *RouteService) DeleteRule(ctx context.Context, id string) error {
 
 func (s *RouteService) ReplaceRules(ctx context.Context, rules []control.RouteRule) ([]control.RouteRule, error) {
 	for index := range rules {
+		normalizeRouteRuleEgress(&rules[index])
 		if rules[index].ID != "" {
 			continue
 		}
@@ -558,6 +596,7 @@ func (s *RouteService) ReplaceRules(ctx context.Context, rules []control.RouteRu
 	}
 	state, err := s.profile.update(ctx, "routes.replace_rules", func(state *control.DesiredState) error {
 		state.Routes.Rules = append([]control.RouteRule(nil), rules...)
+		enableRuleSetsReferencedByRules(state, state.Routes.Rules)
 		return nil
 	})
 	if err != nil {

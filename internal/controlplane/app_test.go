@@ -156,3 +156,124 @@ func (r *memorySettings) Upsert(_ context.Context, setting control.Setting) erro
 	r.settings[setting.Key] = setting
 	return nil
 }
+
+func TestEnsureDefaultsBackfillsOptionalRuleSets(t *testing.T) {
+	ctx := context.Background()
+	store := &memstore.ConfigStore{}
+	kernelManager, err := manager.New(ctx, manager.Options{Factory: fake.NewFactory(), Store: store})
+	if err != nil {
+		t.Fatalf("manager.New() error = %v", err)
+	}
+	t.Cleanup(func() { _ = kernelManager.Close() })
+	profiles := newMemoryProfiles()
+	state := control.DefaultDesiredState()
+	filtered := make([]control.RuleSetDefinition, 0, len(state.RuleSets))
+	for _, ruleSet := range state.RuleSets {
+		if ruleSet.Name != "geoip-cn-loyalsoldier" {
+			filtered = append(filtered, ruleSet)
+		}
+	}
+	state.RuleSets = filtered
+	if err := profiles.Save(ctx, state); err != nil {
+		t.Fatalf("seed profile: %v", err)
+	}
+	service := controlplane.NewProfileService(kernelManager, profiles, staticCompiler{})
+	if _, err := service.EnsureDefaults(ctx); err != nil {
+		t.Fatalf("EnsureDefaults() error = %v", err)
+	}
+	loaded, err := profiles.Load(ctx)
+	if err != nil {
+		t.Fatalf("load profile: %v", err)
+	}
+	var optional *control.RuleSetDefinition
+	for index := range loaded.RuleSets {
+		if loaded.RuleSets[index].Name == "geoip-cn-loyalsoldier" {
+			optional = &loaded.RuleSets[index]
+		}
+	}
+	if optional == nil || optional.Builtin || !optional.Optional || optional.Enabled {
+		t.Fatalf("backfilled optional rule set = %+v", optional)
+	}
+}
+
+func TestEnsureDefaultsKeepsPresetEnabledOnOptionalFlagDrift(t *testing.T) {
+	ctx := context.Background()
+	store := &memstore.ConfigStore{}
+	kernelManager, err := manager.New(ctx, manager.Options{Factory: fake.NewFactory(), Store: store})
+	if err != nil {
+		t.Fatalf("manager.New() error = %v", err)
+	}
+	t.Cleanup(func() { _ = kernelManager.Close() })
+	profiles := newMemoryProfiles()
+	state := control.DefaultDesiredState()
+	for index := range state.RuleSets {
+		if state.RuleSets[index].Name != "geoip-cn-loyalsoldier" {
+			continue
+		}
+		state.RuleSets[index].Builtin = false
+		state.RuleSets[index].Optional = false
+		state.RuleSets[index].Enabled = true
+	}
+	if err := profiles.Save(ctx, state); err != nil {
+		t.Fatalf("seed profile: %v", err)
+	}
+	service := controlplane.NewProfileService(kernelManager, profiles, staticCompiler{})
+	if _, err := service.EnsureDefaults(ctx); err != nil {
+		t.Fatalf("EnsureDefaults() error = %v", err)
+	}
+	loaded, err := profiles.Load(ctx)
+	if err != nil {
+		t.Fatalf("load profile: %v", err)
+	}
+	for _, ruleSet := range loaded.RuleSets {
+		if ruleSet.Name != "geoip-cn-loyalsoldier" {
+			continue
+		}
+		if !ruleSet.Enabled || ruleSet.Builtin || !ruleSet.Optional {
+			t.Fatalf("optional flag drift changed enabled state: %+v", ruleSet)
+		}
+		return
+	}
+	t.Fatal("geoip-cn-loyalsoldier was not found")
+}
+
+func TestEnsureDefaultsMigratesSeededRuleSetToDisabledCustom(t *testing.T) {
+	ctx := context.Background()
+	store := &memstore.ConfigStore{}
+	kernelManager, err := manager.New(ctx, manager.Options{Factory: fake.NewFactory(), Store: store})
+	if err != nil {
+		t.Fatalf("manager.New() error = %v", err)
+	}
+	t.Cleanup(func() { _ = kernelManager.Close() })
+	profiles := newMemoryProfiles()
+	state := control.DefaultDesiredState()
+	for index := range state.RuleSets {
+		if state.RuleSets[index].Name != "geoip-cn-loyalsoldier" {
+			continue
+		}
+		state.RuleSets[index].Builtin = true
+		state.RuleSets[index].Optional = false
+		state.RuleSets[index].Enabled = true
+	}
+	if err := profiles.Save(ctx, state); err != nil {
+		t.Fatalf("seed profile: %v", err)
+	}
+	service := controlplane.NewProfileService(kernelManager, profiles, staticCompiler{})
+	if _, err := service.EnsureDefaults(ctx); err != nil {
+		t.Fatalf("EnsureDefaults() error = %v", err)
+	}
+	loaded, err := profiles.Load(ctx)
+	if err != nil {
+		t.Fatalf("load profile: %v", err)
+	}
+	for _, ruleSet := range loaded.RuleSets {
+		if ruleSet.Name != "geoip-cn-loyalsoldier" {
+			continue
+		}
+		if ruleSet.Builtin || !ruleSet.Optional || ruleSet.Enabled {
+			t.Fatalf("migrated optional rule set = %+v", ruleSet)
+		}
+		return
+	}
+	t.Fatal("geoip-cn-loyalsoldier was not migrated")
+}

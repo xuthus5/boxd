@@ -166,8 +166,9 @@ type editorState struct {
 	dnsSlot   string
 	dnsServer control.DNSServerConfig
 
-	format  string
-	builtin bool
+	format   string
+	builtin  bool
+	optional bool
 
 	inboundKind    control.InboundKind
 	listenHost     string
@@ -617,6 +618,12 @@ func (c *Controller) openEditor(kind editorKind, id string) {
 				e.egressID = c.snapshot.Catalog.Groups[0].ID
 			}
 		}
+		switch control.RouteAction(e.action) {
+		case control.RouteActionDirect:
+			e.egressKind, e.egressID = string(control.EgressKindDirect), ""
+		case control.RouteActionReject:
+			e.egressKind, e.egressID = string(control.EgressKindReject), ""
+		}
 	case editorDNS:
 		e.dnsSlot = id
 		switch id {
@@ -632,7 +639,7 @@ func (c *Controller) openEditor(kind editorKind, id string) {
 			if ruleSet.Name != id {
 				continue
 			}
-			e.name, e.url, e.enabled, e.builtin = ruleSet.Name, ruleSet.URL, ruleSet.Enabled, ruleSet.Builtin
+			e.name, e.url, e.enabled, e.builtin, e.optional = ruleSet.Name, ruleSet.URL, ruleSet.Enabled, ruleSet.Builtin, ruleSet.Optional
 			e.format = string(ruleSet.Format)
 			break
 		}
@@ -845,6 +852,19 @@ func parsePorts(value string) []uint16 {
 		}
 	}
 	return result
+}
+
+func defaultEgressSelection(s snapshot) (string, string) {
+	if len(s.Catalog.Groups) > 0 {
+		return string(control.EgressKindGroup), s.Catalog.Groups[0].ID
+	}
+	if len(s.Catalog.Chains) > 0 {
+		return string(control.EgressKindChain), s.Catalog.Chains[0].ID
+	}
+	if len(s.Catalog.Nodes) > 0 {
+		return string(control.EgressKindNode), s.Catalog.Nodes[0].ID
+	}
+	return string(control.EgressKindDirect), ""
 }
 
 func egressOptions(s snapshot) []string {

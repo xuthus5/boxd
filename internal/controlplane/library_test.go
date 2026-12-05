@@ -344,6 +344,99 @@ func TestSubscriptionRefreshKeepsLocallyDeletedNodesDeleted(t *testing.T) {
 	}
 }
 
+func TestDirectAndRejectRulesNormalizeEgress(t *testing.T) {
+	ctx := context.Background()
+	application := newApplicationWithDependencies(t, controlplane.Dependencies{})
+	direct, err := application.Routes().SaveRule(ctx, control.RouteRule{
+		Name:   "Direct",
+		Action: control.RouteActionDirect,
+		Egress: control.EgressRef{Kind: control.EgressKindGroup, ID: "stale"},
+		Match:  control.RouteMatch{DomainSuffixes: []string{".example.com"}},
+	})
+	if err != nil {
+		t.Fatalf("SaveRule(direct) error = %v", err)
+	}
+	if direct.Egress.Kind != control.EgressKindDirect || direct.Egress.ID != "" {
+		t.Fatalf("direct rule egress = %+v", direct.Egress)
+	}
+	reject, err := application.Routes().SaveRule(ctx, control.RouteRule{
+		Name:   "Reject",
+		Action: control.RouteActionReject,
+		Egress: control.EgressRef{Kind: control.EgressKindNode, ID: "stale"},
+		Match:  control.RouteMatch{DomainSuffixes: []string{".ads.example"}},
+	})
+	if err != nil {
+		t.Fatalf("SaveRule(reject) error = %v", err)
+	}
+	if reject.Egress.Kind != control.EgressKindReject || reject.Egress.ID != "" {
+		t.Fatalf("reject rule egress = %+v", reject.Egress)
+	}
+}
+
+func TestSavingOptionalRuleSetKeepsEnabledState(t *testing.T) {
+	ctx := context.Background()
+	application := newApplicationWithDependencies(t, controlplane.Dependencies{})
+	saved, err := application.RuleSets().Save(ctx, control.RuleSetDefinition{
+		Name:    "geoip-cn-loyalsoldier",
+		URL:     "https://raw.githubusercontent.com/Loyalsoldier/geoip/release/srs/cn.srs",
+		Format:  control.RuleSetFormatBinary,
+		Enabled: true,
+	})
+	if err != nil {
+		t.Fatalf("Save() error = %v", err)
+	}
+	if !saved.Enabled || saved.Builtin || !saved.Optional {
+		t.Fatalf("saved optional rule set = %+v", saved)
+	}
+	if _, err := application.Setup().EnsureDefaults(ctx); err != nil {
+		t.Fatalf("EnsureDefaults() error = %v", err)
+	}
+	ruleSets, err := application.RuleSets().List(ctx)
+	if err != nil {
+		t.Fatalf("RuleSets().List() error = %v", err)
+	}
+	for _, ruleSet := range ruleSets {
+		if ruleSet.Name != "geoip-cn-loyalsoldier" {
+			continue
+		}
+		if !ruleSet.Enabled || ruleSet.Builtin || !ruleSet.Optional {
+			t.Fatalf("optional rule set lost its enabled state: %+v", ruleSet)
+		}
+		return
+	}
+	t.Fatal("geoip-cn-loyalsoldier was not found")
+}
+
+func TestRouteRuleEnablesReferencedRuleSet(t *testing.T) {
+	ctx := context.Background()
+	application := newApplicationWithDependencies(t, controlplane.Dependencies{})
+	rule, err := application.Routes().SaveRule(ctx, control.RouteRule{
+		Name:   "中国大陆",
+		Action: control.RouteActionDirect,
+		Match:  control.RouteMatch{RuleSets: []string{"geoip-cn-loyalsoldier"}},
+	})
+	if err != nil {
+		t.Fatalf("SaveRule() error = %v", err)
+	}
+	if rule.ID == "" || rule.Name != "中国大陆" {
+		t.Fatalf("saved rule = %+v", rule)
+	}
+	ruleSets, err := application.RuleSets().List(ctx)
+	if err != nil {
+		t.Fatalf("RuleSets().List() error = %v", err)
+	}
+	for _, ruleSet := range ruleSets {
+		if ruleSet.Name != "geoip-cn-loyalsoldier" {
+			continue
+		}
+		if !ruleSet.Enabled {
+			t.Fatalf("referenced rule set was not enabled: %+v", ruleSet)
+		}
+		return
+	}
+	t.Fatal("geoip-cn-loyalsoldier was not found")
+}
+
 func TestNodeLinkImportAndExport(t *testing.T) {
 	ctx := context.Background()
 	application := newApplicationWithDependencies(t, controlplane.Dependencies{NodeCodec: nodelink.New()})
@@ -377,8 +470,26 @@ func TestRuleSetDefinitionAndRefreshStatusAreSeparated(t *testing.T) {
 	})
 
 	defaults, err := application.RuleSets().List(ctx)
-	if err != nil || len(defaults) != 3 {
+	if err != nil || len(defaults) != 4 {
 		t.Fatalf("default rule sets = %+v, %v", defaults, err)
+	}
+	var optional control.RuleSet
+	for _, candidate := range defaults {
+		if candidate.Name == "geoip-cn-loyalsoldier" {
+			optional = candidate
+		}
+	}
+	if optional.Name == "" || optional.Builtin || !optional.Optional || optional.Enabled {
+		t.Fatalf("optional rule set = %+v", optional)
+	}
+	optionalEnabled := true
+	patched, err := application.RuleSets().Patch(ctx, optional.Name, control.RuleSetPatch{Enabled: &optionalEnabled})
+	if err != nil || !patched.Enabled {
+		t.Fatalf("Patch(optional builtin) = %+v, %v", patched, err)
+	}
+	requiredDisabled := false
+	if _, err := application.RuleSets().Patch(ctx, "geosite-cn", control.RuleSetPatch{Enabled: &requiredDisabled}); !hasCode(err, kernel.ErrCodeConflict) {
+		t.Fatalf("Patch(required builtin) error = %v", err)
 	}
 	custom, err := application.RuleSets().Save(ctx, control.RuleSetDefinition{
 		Name: "custom-ads", URL: "https://example.com/ads.srs", Format: control.RuleSetFormatBinary, Enabled: true,
@@ -426,6 +537,21 @@ func TestRuleSetDefinitionAndRefreshStatusAreSeparated(t *testing.T) {
 	}
 	if err := application.RuleSets().Delete(ctx, custom.Name); err != nil {
 		t.Fatalf("Delete(custom) error = %v", err)
+	}
+	if err := application.RuleSets().Delete(ctx, "geoip-cn-loyalsoldier"); err != nil {
+		t.Fatalf("Delete(optional seeded) error = %v", err)
+	}
+	if _, err := application.Setup().EnsureDefaults(ctx); err != nil {
+		t.Fatalf("EnsureDefaults(after optional delete) error = %v", err)
+	}
+	remaining, err := application.RuleSets().List(ctx)
+	if err != nil {
+		t.Fatalf("List(after optional delete) error = %v", err)
+	}
+	for _, candidate := range remaining {
+		if candidate.Name == "geoip-cn-loyalsoldier" {
+			t.Fatal("deleted seeded rule set was re-added")
+		}
 	}
 	if _, found, err := statuses.Get(ctx, custom.Name); err != nil || found {
 		t.Fatalf("status after delete = found %v, err %v", found, err)

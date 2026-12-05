@@ -271,30 +271,10 @@ func connectionInboundMatches(value string, inbound control.InboundProfile) bool
 
 func compiledRouteRuleIDs(routes control.RouteProfile, inbounds []control.InboundProfile) map[int]string {
 	result := make(map[int]string)
-	if routes.Mode != control.RouteModeRules {
-		return result
-	}
-	index := 1 // sing-box always starts with the automatic sniff action.
-	for _, inbound := range inbounds {
-		if inbound.Enabled && inbound.Egress != nil {
-			index++
+	for _, rule := range control.CompiledRouteRules(routes, inbounds) {
+		if rule.Kind == control.CompiledRouteRuleCustom {
+			result[rule.Index] = rule.ID
 		}
-	}
-	if routes.Presets.BypassLAN {
-		index++
-	}
-	if routes.Presets.ChinaDirect {
-		index++
-	}
-	if routes.Presets.AdBlock {
-		index++
-	}
-	for _, rule := range routes.Rules {
-		if rule.Disabled {
-			continue
-		}
-		result[index] = rule.ID
-		index++
 	}
 	return result
 }

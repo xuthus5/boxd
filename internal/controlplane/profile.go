@@ -81,6 +81,11 @@ func (s *ProfileService) EnsureDefaults(ctx context.Context) (control.DesiredSta
 	if err != nil {
 		return control.DesiredState{}, wrapStoreError("profile.ensure_defaults", "load desired state", err)
 	}
+	if ensureBuiltinRuleSets(&state) {
+		if err := s.saveLocked(ctx, &state); err != nil {
+			return control.DesiredState{}, err
+		}
+	}
 	if _, readErr := s.manager.ReadConfig(ctx); errors.Is(readErr, kernel.ErrConfigNotFound) {
 		if _, applyErr := s.applyLocked(ctx, state, kernel.ApplyOptions{Source: "setup"}); applyErr != nil {
 			return control.DesiredState{}, applyErr

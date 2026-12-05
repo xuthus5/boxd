@@ -274,6 +274,16 @@ func (c *Controller) editorFields(ctx *ui.Context) {
 					selector := ui.Select(ctx, &current, labels).Label("动作")
 					if selector.Changed() {
 						e.action = optionValueByLabel(labels, values, current)
+						switch control.RouteAction(e.action) {
+						case control.RouteActionDirect:
+							e.egressKind, e.egressID = string(control.EgressKindDirect), ""
+						case control.RouteActionReject:
+							e.egressKind, e.egressID = string(control.EgressKindReject), ""
+						default:
+							if e.egressKind != string(control.EgressKindNode) && e.egressKind != string(control.EgressKindGroup) && e.egressKind != string(control.EgressKindChain) {
+								e.egressKind, e.egressID = defaultEgressSelection(c.snapshot)
+							}
+						}
 					}
 				})
 			})
@@ -284,6 +294,7 @@ func (c *Controller) editorFields(ctx *ui.Context) {
 					options := egressOptions(c.snapshot)
 					current := egressOptionLabel(control.EgressRef{Kind: control.EgressKind(e.egressKind), ID: e.egressID}, c.snapshot)
 					selector := ui.Select(ctx, &current, options).Label("目标出口")
+					selector.Disabled(e.action != string(control.RouteActionEgress))
 					if selector.Changed() {
 						ref := egressRefFromLabel(current, c.snapshot)
 						e.egressKind, e.egressID = string(ref.Kind), ref.ID
@@ -309,6 +320,7 @@ func (c *Controller) editorFields(ctx *ui.Context) {
 		ui.Row(ctx).FillWidth().Gap(12).Children(func() {
 			ui.Column(ctx).Grow(1).Basis(0).Children(func() {
 				ui.Field(ctx, "规则集（每行一个）", func() { ui.TextArea(ctx, &e.matchRuleSets).Height(72).Font("monospace").Label("规则集") })
+				ui.Text(ctx, "仅可引用已安装的规则集；停用的规则集会在保存时自动启用").FontSize(10).TextColor(c.colors().TextMuted)
 			})
 			ui.Column(ctx).Width(160).Children(func() {
 				ui.Field(ctx, "端口（逗号分隔）", func() { ui.TextInput(ctx, &e.matchPorts).Label("端口") })
@@ -394,7 +406,7 @@ func (c *Controller) editorFields(ctx *ui.Context) {
 			})
 			ui.Column(ctx).Gap(7).Padding(0, 0, 3, 0).Children(func() {
 				ui.Text(ctx, "启用规则集").FontSize(10.5).TextColor(c.colors().TextMuted)
-				ui.Switch(ctx, &e.enabled).Label("启用规则集")
+				ui.Switch(ctx, &e.enabled).Label("启用规则集").Disabled(e.builtin && !e.optional)
 			})
 		})
 	}

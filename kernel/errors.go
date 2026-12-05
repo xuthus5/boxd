@@ -99,12 +99,16 @@ func NewValidationError(diagnostics []Diagnostic) *Error {
 	message := "configuration validation failed"
 	hint := ""
 	if len(diagnostics) > 0 {
-		hint = diagnostics[0].Message
+		message = fmt.Sprintf("%s: %s", message, diagnostics[0].Message)
+		hint = diagnostics[0].Hint
+		if len(diagnostics) > 1 {
+			message = fmt.Sprintf("%s (and %d more)", message, len(diagnostics)-1)
+		}
 	}
 	return &Error{
 		Code:    ErrCodeInvalidConfig,
 		Op:      "config.validate",
-		Message: fmt.Sprintf("%s (%d diagnostics)", message, len(diagnostics)),
+		Message: message,
 		Hint:    hint,
 	}
 }

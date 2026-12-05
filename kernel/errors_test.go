@@ -29,3 +29,17 @@ func TestErrorMessageFallbacks(t *testing.T) {
 		t.Fatalf("plain error = %q", got)
 	}
 }
+
+func TestValidationErrorIncludesFirstDiagnostic(t *testing.T) {
+	err := NewValidationError([]Diagnostic{
+		{Message: `rule set "geoip-cn-loyalsoldier" is disabled`, Hint: "enable the rule set or remove it from the route rule"},
+		{Message: "another problem", Hint: "fix it"},
+	})
+	want := `configuration validation failed: rule set "geoip-cn-loyalsoldier" is disabled (and 1 more)`
+	if got := err.Error(); got != want {
+		t.Fatalf("Error() = %q, want %q", got, want)
+	}
+	if err.Hint != "enable the rule set or remove it from the route rule" {
+		t.Fatalf("Hint = %q", err.Hint)
+	}
+}

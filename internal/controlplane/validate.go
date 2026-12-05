@@ -71,7 +71,8 @@ func normalizeState(state *control.DesiredState) {
 		subscription.ExcludedNodeIDs = normalizeUniqueStrings(subscription.ExcludedNodeIDs)
 	}
 	normalizeRuleSets(&state.RuleSets)
-	ensureBuiltinRuleSets(&state.RuleSets)
+	state.RemovedRuleSets = normalizeUniqueStrings(state.RemovedRuleSets)
+	ensureBuiltinRuleSets(state)
 	for index := range state.Groups {
 		group := &state.Groups[index]
 		group.ID = strings.TrimSpace(group.ID)
@@ -114,17 +115,37 @@ func normalizeRuleSets(ruleSets *[]control.RuleSetDefinition) {
 	}
 }
 
-func ensureBuiltinRuleSets(ruleSets *[]control.RuleSetDefinition) {
-	existing := make(map[string]struct{}, len(*ruleSets))
-	for _, ruleSet := range *ruleSets {
-		existing[ruleSet.Name] = struct{}{}
+func ensureBuiltinRuleSets(state *control.DesiredState) bool {
+	removed := make(map[string]struct{}, len(state.RemovedRuleSets))
+	for _, name := range state.RemovedRuleSets {
+		removed[name] = struct{}{}
 	}
+	existing := make(map[string]int, len(state.RuleSets))
+	for index, ruleSet := range state.RuleSets {
+		existing[ruleSet.Name] = index
+	}
+	changed := false
 	for _, builtin := range control.DefaultRuleSetDefinitions() {
-		if _, exists := existing[builtin.Name]; exists {
+		if index, exists := existing[builtin.Name]; exists {
+			if builtin.Optional && (state.RuleSets[index].Builtin != builtin.Builtin || state.RuleSets[index].Optional != builtin.Optional) {
+				legacyBuiltin := state.RuleSets[index].Builtin
+				state.RuleSets[index].Builtin = builtin.Builtin
+				state.RuleSets[index].Optional = builtin.Optional
+				if legacyBuiltin {
+					state.RuleSets[index].Enabled = builtin.Enabled
+				}
+				changed = true
+			}
 			continue
 		}
-		*ruleSets = append(*ruleSets, builtin)
+		if _, wasRemoved := removed[builtin.Name]; wasRemoved && !builtin.Builtin {
+			continue
+		}
+		state.RuleSets = append(state.RuleSets, builtin)
+		existing[builtin.Name] = len(state.RuleSets) - 1
+		changed = true
 	}
+	return changed
 }
 
 func normalizeMatch(match *control.RouteMatch) {
@@ -539,9 +560,15 @@ func (v *stateValidator) validateMatch(path string, match control.RouteMatch) {
 			v.add(fmt.Sprintf("%s.inbound_ids[%d]", path, index), "missing_inbound", fmt.Sprintf("inbound %q does not exist", inboundID), "choose an existing inbound")
 		}
 	}
+	ruleSets := v.ruleSetIndex()
 	for index, tag := range match.RuleSets {
-		if !enabledRuleSet(v.ruleSetIndex(), tag) {
-			v.add(fmt.Sprintf("%s.rule_sets[%d]", path, index), "unknown_rule_set", fmt.Sprintf("rule set %q is not installed and enabled", tag), "install and enable the rule set before referencing it")
+		ruleSet, exists := ruleSets[tag]
+		if !exists {
+			v.add(fmt.Sprintf("%s.rule_sets[%d]", path, index), "unknown_rule_set", fmt.Sprintf("rule set %q does not exist", tag), "install the rule set before referencing it")
+			continue
+		}
+		if !ruleSet.Enabled {
+			v.add(fmt.Sprintf("%s.rule_sets[%d]", path, index), "disabled_rule_set", fmt.Sprintf("rule set %q is disabled but is referenced by a route rule", tag), "enable the rule set or remove it from the route rule")
 		}
 	}
 	for index, network := range match.Networks {
