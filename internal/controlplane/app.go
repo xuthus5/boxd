@@ -2,6 +2,8 @@
 package controlplane
 
 import (
+	"log/slog"
+
 	"github.com/xuthus5/boxd/control"
 	"github.com/xuthus5/boxd/kernel"
 )
@@ -42,6 +44,7 @@ type Dependencies struct {
 	RuleSetRepository    control.RuleSetRepository
 	TestResultRepository control.TestResultRepository
 	AuditRepository      control.AuditRepository
+	Logger               *slog.Logger
 }
 
 // New constructs the application facade through constructor injection.
@@ -54,15 +57,21 @@ func New(kernelManager kernel.Manager, configStore kernel.ConfigStore, settingsR
 func NewWithDependencies(kernelManager kernel.Manager, configStore kernel.ConfigStore, settingsRepository control.SettingsRepository, profileService *ProfileService, dependencies Dependencies) *App {
 	routes := NewRouteService(profileService)
 	dns := NewDNSService(profileService, kernelManager)
+	activityLogs := NewActivityService(0)
+	operationLogs := NewOperationLogger(activityLogs, dependencies.Logger)
 	audit := NewAuditService(dependencies.AuditRepository)
+	audit.SetOperationLogger(operationLogs)
 	settingsService := NewSettingsService(settingsRepository)
 	settingsService.SetAuditor(audit)
 	subscriptions := NewSubscriptionService(profileService, dependencies.Downloader, dependencies.SubscriptionParser, settingsService)
+	subscriptions.SetOperationLogger(operationLogs)
 	if profileService != nil {
 		profileService.SetAuditor(audit)
+		profileService.SetOperationLogger(operationLogs)
 	}
 	kernelService := NewKernelService(kernelManager)
 	kernelService.SetAuditor(audit)
+	kernelService.SetOperationLogger(operationLogs)
 	configService := NewConfigService(kernelManager, configStore, profileService)
 	configService.SetAuditor(audit)
 	ruleSetService := NewRuleSetService(profileService, dependencies.RuleSetRepository, dependencies.Downloader)
@@ -71,7 +80,6 @@ func NewWithDependencies(kernelManager kernel.Manager, configStore kernel.Config
 	nodeService.SetAuditor(audit)
 	dns.SetAuditor(audit)
 	dns.SetProber(dependencies.DNSProber)
-	activityLogs := NewActivityService(0)
 	inboundService := NewInboundService(profileService)
 	return &App{
 		kernel:        kernelService,

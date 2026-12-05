@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/xuthus5/boxd/control"
 	"github.com/xuthus5/boxd/internal/adapters/outbound/dnsprobe"
@@ -132,6 +133,7 @@ func New(ctx context.Context, opts Options) (*App, error) {
 			RuleSetRepository:    store.RuleSets(),
 			TestResultRepository: store.TestResults(),
 			AuditRepository:      store.Audit(),
+			Logger:               logger,
 		},
 	)
 	if _, err := application.Setup().EnsureDefaults(ctx); err != nil {
@@ -151,6 +153,12 @@ func New(ctx context.Context, opts Options) (*App, error) {
 		_ = store.Close()
 		return nil, fmt.Errorf("start observation sampler: %w", err)
 	}
+	if kernelAutoStartEnabled(ctx, application.Settings()) {
+		logger.Info("kernel auto-start enabled")
+		if err := application.Kernel().Start(ctx); err != nil {
+			logger.Warn("kernel auto-start failed", slog.Any("error", err))
+		}
+	}
 	logger.Info("control plane initialized",
 		slog.String("database", databasePath),
 		slog.String("engine", string(opts.Factory.Kind())),
@@ -163,6 +171,24 @@ func New(ctx context.Context, opts Options) (*App, error) {
 		scheduler: scheduler,
 		logger:    logger,
 	}, nil
+}
+
+// kernelAutoStartEnabled reports whether BOXD should start the kernel as part
+// of application startup.
+func kernelAutoStartEnabled(ctx context.Context, settings control.SettingsAPI) bool {
+	if settings == nil {
+		return false
+	}
+	setting, found, err := settings.Get(ctx, control.SettingKernelAutoStart)
+	if err != nil || !found {
+		return false
+	}
+	switch strings.ToLower(strings.TrimSpace(setting.Value)) {
+	case "1", "true", "on", "yes":
+		return true
+	default:
+		return false
+	}
 }
 
 // WebAuthRepository returns the browser credential store. Only the Web ingress

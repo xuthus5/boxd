@@ -225,6 +225,52 @@ func (c *Controller) saveSettings() {
 	})
 }
 
+func (c *Controller) openDataDirectory() {
+	if c.runtime == nil || strings.TrimSpace(c.runtime.DataDir) == "" {
+		c.setNotice("数据目录不可用", true)
+		return
+	}
+	if c.options.OnOpenPath == nil {
+		c.setNotice("当前环境不支持打开文件管理器", true)
+		return
+	}
+	if err := c.options.OnOpenPath(c.runtime.DataDir); err != nil {
+		c.setNotice("打开数据目录失败："+err.Error(), true)
+	}
+}
+
+func (c *Controller) setKernelAutoStart(enabled bool) {
+	if c.runtime == nil || c.busy {
+		return
+	}
+	key := control.SettingKernelAutoStart
+	previous, existed := c.settingsDraft[key]
+	c.settingsDraft[key] = strconv.FormatBool(enabled)
+	c.busy = true
+	c.setNotice("正在保存内核自启动设置…", false)
+	c.window.Invalidate()
+	app := c.runtime.Control
+	go func() {
+		ctx, cancel := context.WithTimeout(c.ctx, 20*time.Second)
+		defer cancel()
+		_, err := app.Settings().Set(ctx, key, strconv.FormatBool(enabled))
+		c.window.Update(func() {
+			c.busy = false
+			if err != nil {
+				if existed {
+					c.settingsDraft[key] = previous
+				} else {
+					delete(c.settingsDraft, key)
+				}
+				c.setNotice("内核自启动设置失败："+err.Error(), true)
+			} else {
+				c.setNotice("内核自启动设置已保存", false)
+			}
+			c.refresh(false)
+		})
+	}()
+}
+
 func (c *Controller) setDNSStrategy(strategy string) {
 	if strategy == "" || strategy == c.snapshot.DNS.Strategy {
 		return

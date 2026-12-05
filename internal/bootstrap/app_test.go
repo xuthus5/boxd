@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/xuthus5/boxd/control"
 	"github.com/xuthus5/boxd/internal/bootstrap"
 	"github.com/xuthus5/boxd/internal/kernel/fake"
 	"github.com/xuthus5/boxd/kernel"
@@ -71,5 +72,34 @@ func TestApplicationAssemblyAndPersistence(t *testing.T) {
 	setting, found, err := reopened.Control.Settings().Get(ctx, "theme")
 	if err != nil || !found || setting.Value != "green" {
 		t.Fatalf("persisted setting = %+v, found %v, err %v", setting, found, err)
+	}
+}
+
+func TestKernelAutoStartSetting(t *testing.T) {
+	ctx := context.Background()
+	dataDir := t.TempDir()
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+
+	app, err := bootstrap.New(ctx, bootstrap.Options{DataDir: dataDir, Factory: fake.NewFactory(), Logger: logger})
+	if err != nil {
+		t.Fatalf("bootstrap.New() error = %v", err)
+	}
+	if status, _ := app.Control.Kernel().Status(ctx); status.State != kernel.StateStopped {
+		t.Fatalf("default kernel state = %s, want stopped", status.State)
+	}
+	if _, err := app.Control.Settings().Set(ctx, control.SettingKernelAutoStart, "true"); err != nil {
+		t.Fatalf("Set(kernelAutoStart) error = %v", err)
+	}
+	if err := app.Close(); err != nil {
+		t.Fatalf("Close() error = %v", err)
+	}
+
+	reopened, err := bootstrap.New(ctx, bootstrap.Options{DataDir: dataDir, Factory: fake.NewFactory(), Logger: logger})
+	if err != nil {
+		t.Fatalf("reopen bootstrap.New() error = %v", err)
+	}
+	t.Cleanup(func() { _ = reopened.Close() })
+	if status, err := reopened.Control.Kernel().Status(ctx); err != nil || status.State != kernel.StateRunning {
+		t.Fatalf("auto-started kernel status = %+v, %v", status, err)
 	}
 }

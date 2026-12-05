@@ -115,6 +115,7 @@ type ControllerOptions struct {
 	OnThemeChange         func(bool) error
 	OnCloseBehaviorChange func(string) error
 	OnLaunchAtLoginChange func(bool) error
+	OnOpenPath            func(string) error
 	Project               updatecheck.Project
 	UpdateChecker         updatecheck.Checker
 }
@@ -381,6 +382,7 @@ func (c *Controller) syncDrafts() {
 		control.SettingAutoRefresh:                "true",
 		control.SettingSubscriptionMaxAttempts:    "3",
 		control.SettingSubscriptionConflictPolicy: control.SubscriptionConflictFollowRemote,
+		control.SettingKernelAutoStart:            "false",
 	}
 	for key, fallback := range defaults {
 		if _, exists := c.settingsDraft[key]; !exists {

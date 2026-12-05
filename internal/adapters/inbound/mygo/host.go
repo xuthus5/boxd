@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+	"github.com/xuthus5/boxd/internal/filemanager"
 	"github.com/xuthus5/boxd/internal/updatecheck"
 )
 
@@ -46,6 +47,7 @@ func NewHost(loader Loader, options HostOptions) *Host {
 		OnThemeChange:         options.OnThemeChange,
 		OnCloseBehaviorChange: options.OnCloseBehaviorChange,
 		OnLaunchAtLoginChange: options.OnLaunchAtLoginChange,
+		OnOpenPath:            filemanager.OpenDirectory,
 		Project:               options.Project,
 		UpdateChecker:         options.UpdateChecker,
 	}), options: options}

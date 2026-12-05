@@ -34,6 +34,9 @@ func TestSettingsDraftUsesProductDefaults(t *testing.T) {
 	if got := controller.settingsDraft[control.SettingAutoRefresh]; got != "true" {
 		t.Fatalf("auto refresh = %q", got)
 	}
+	if got := controller.settingsDraft[control.SettingKernelAutoStart]; got != "false" {
+		t.Fatalf("kernel auto start = %q, want false", got)
+	}
 }
 
 func TestDNSStrategyUsesFriendlyLabel(t *testing.T) {
@@ -95,6 +98,9 @@ func TestSettingsRuntimeOmitsImplementationNotes(t *testing.T) {
 	tester := ui.NewTester(controller.View, 1320, 860)
 	if !tester.HasText("本地环境") {
 		t.Fatalf("runtime card missing; texts=%q", tester.Texts())
+	}
+	if !tester.HasText("随程序启动内核") {
+		t.Fatalf("kernel auto-start switch missing; texts=%q", tester.Texts())
 	}
 	if tester.HasText("桌面进程直接持有控制面") || tester.HasText("不经过 HTTP 管理端口") {
 		t.Fatalf("settings page leaked implementation details; texts=%q", tester.Texts())

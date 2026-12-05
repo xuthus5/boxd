@@ -129,13 +129,12 @@ func run() error {
 			return nil, err
 		}
 		return &desktop.Runtime{
-			Control:      app.Control,
-			Close:        app.Close,
-			DataDir:      resolvedDir,
-			DatabasePath: app.DatabasePath(),
-			Version:      version.Version,
-			Commit:       version.Commit,
-			BuiltAt:      version.Date,
+			Control: app.Control,
+			Close:   app.Close,
+			DataDir: resolvedDir,
+			Version: version.Version,
+			Commit:  version.Commit,
+			BuiltAt: version.Date,
 		}, nil
 	})
 
@@ -210,6 +209,19 @@ func openLogger(dataDir string) (*os.File, *slog.Logger, error) {
 	if err != nil {
 		return nil, nil, fmt.Errorf("open desktop log: %w", err)
 	}
-	writer := io.MultiWriter(os.Stderr, file)
-	return file, slog.New(slog.NewTextHandler(writer, &slog.HandlerOptions{Level: slog.LevelInfo})), nil
+	writer := io.MultiWriter(file, bestEffortWriter{target: os.Stderr})
+	logger := slog.New(slog.NewTextHandler(writer, &slog.HandlerOptions{Level: slog.LevelInfo}))
+	logger.Info("desktop logger initialized", slog.String("log_file", path))
+	return file, logger, nil
+}
+
+type bestEffortWriter struct {
+	target io.Writer
+}
+
+func (w bestEffortWriter) Write(p []byte) (int, error) {
+	if w.target != nil {
+		_, _ = w.target.Write(p)
+	}
+	return len(p), nil
 }

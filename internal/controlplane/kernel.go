@@ -11,9 +11,12 @@ import (
 type KernelService struct {
 	manager kernel.Manager
 	audit   control.AuditRecorder
+	logs    *OperationLogger
 }
 
 func (s *KernelService) SetAuditor(recorder control.AuditRecorder) { s.audit = recorder }
+
+func (s *KernelService) SetOperationLogger(logs *OperationLogger) { s.logs = logs }
 
 var _ control.KernelAPI = (*KernelService)(nil)
 
@@ -28,6 +31,7 @@ func (s *KernelService) Status(context.Context) (kernel.Status, error) {
 
 func (s *KernelService) Start(ctx context.Context) error {
 	if err := s.manager.Start(ctx); err != nil {
+		s.logs.Error(ctx, "kernel", auditActionLabel("kernel.start")+"失败", map[string]any{"action": "kernel.start"}, err)
 		return err
 	}
 	recordAudit(ctx, s.audit, "kernel.start", nil)
@@ -36,6 +40,7 @@ func (s *KernelService) Start(ctx context.Context) error {
 
 func (s *KernelService) Stop(ctx context.Context) error {
 	if err := s.manager.Stop(ctx); err != nil {
+		s.logs.Error(ctx, "kernel", auditActionLabel("kernel.stop")+"失败", map[string]any{"action": "kernel.stop"}, err)
 		return err
 	}
 	recordAudit(ctx, s.audit, "kernel.stop", nil)
@@ -44,6 +49,7 @@ func (s *KernelService) Stop(ctx context.Context) error {
 
 func (s *KernelService) Restart(ctx context.Context) error {
 	if err := s.manager.Restart(ctx); err != nil {
+		s.logs.Error(ctx, "kernel", auditActionLabel("kernel.restart")+"失败", map[string]any{"action": "kernel.restart"}, err)
 		return err
 	}
 	recordAudit(ctx, s.audit, "kernel.restart", nil)

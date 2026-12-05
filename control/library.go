@@ -5,11 +5,12 @@ import (
 	"time"
 )
 
-// Global subscription synchronization setting keys.
+// Global application setting keys.
 const (
 	SettingAutoRefresh                = "autoRefresh"
 	SettingSubscriptionMaxAttempts    = "subscriptionMaxAttempts"
 	SettingSubscriptionConflictPolicy = "subscriptionConflictPolicy"
+	SettingKernelAutoStart            = "kernelAutoStart"
 	SubscriptionConflictKeepLocal     = "keep_local"
 	SubscriptionConflictFollowRemote  = "follow_remote"
 )

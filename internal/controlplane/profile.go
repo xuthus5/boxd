@@ -23,6 +23,7 @@ type ProfileService struct {
 	store    control.ProfileRepository
 	compiler control.ConfigCompiler
 	audit    control.AuditRecorder
+	logs     *OperationLogger
 	now      func() time.Time
 	id       func(prefix string) (string, error)
 }
@@ -34,6 +35,14 @@ func (s *ProfileService) SetAuditor(recorder control.AuditRecorder) {
 		return
 	}
 	s.audit = recorder
+}
+
+// SetOperationLogger installs application-level logging for failed mutations.
+func (s *ProfileService) SetOperationLogger(logs *OperationLogger) {
+	if s == nil {
+		return
+	}
+	s.logs = logs
 }
 
 // NewProfileService constructs the managed-state coordinator.
@@ -116,7 +125,13 @@ func (s *ProfileService) ApplyProfile(ctx context.Context, candidate control.Des
 	return applied, err
 }
 
-func (s *ProfileService) update(ctx context.Context, action string, mutate func(*control.DesiredState) error) (control.DesiredState, error) {
+func (s *ProfileService) update(ctx context.Context, action string, mutate func(*control.DesiredState) error) (state control.DesiredState, err error) {
+	defer func() {
+		if err == nil || action == "subscriptions.refresh" {
+			return
+		}
+		s.logs.Error(ctx, "control-plane", auditActionLabel(action)+"失败", map[string]any{"action": action}, err)
+	}()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 

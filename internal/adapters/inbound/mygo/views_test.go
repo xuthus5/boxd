@@ -309,11 +309,10 @@ func TestThemeToggleNotifiesDesktopHost(t *testing.T) {
 func newViewTestController(options ControllerOptions) *Controller {
 	controller := NewController(nil, options)
 	controller.runtime = &Runtime{
-		DataDir:      "/tmp/boxd-desktop-test",
-		DatabasePath: "/tmp/boxd-desktop-test/boxd.sqlite",
-		Version:      "0.1.0-test",
-		Commit:       "test",
-		BuiltAt:      "2026-11-25T00:00:00Z",
+		DataDir: "/tmp/boxd-desktop-test",
+		Version: "0.1.0-test",
+		Commit:  "test",
+		BuiltAt: "2026-11-25T00:00:00Z",
 	}
 	controller.snapshot = snapshot{
 		Kernel: kernel.Status{State: kernel.StateStopped},

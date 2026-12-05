@@ -10,13 +10,12 @@ import (
 // The adapter deliberately knows nothing about storage, kernel drivers, or the
 // Web console composition.
 type Runtime struct {
-	Control      control.Application
-	Close        func() error
-	DataDir      string
-	DatabasePath string
-	Version      string
-	Commit       string
-	BuiltAt      string
+	Control control.Application
+	Close   func() error
+	DataDir string
+	Version string
+	Commit  string
+	BuiltAt string
 }
 
 // Loader initializes the control plane asynchronously so the native window can

@@ -20,12 +20,17 @@ const (
 type AuditService struct {
 	repository control.AuditRepository
 	now        func() time.Time
+	logs       *OperationLogger
 }
 
 var _ control.AuditAPI = (*AuditService)(nil)
 
 func NewAuditService(repository control.AuditRepository) *AuditService {
 	return &AuditService{repository: repository, now: time.Now}
+}
+
+func (s *AuditService) SetOperationLogger(logs *OperationLogger) {
+	s.logs = logs
 }
 
 func (s *AuditService) List(ctx context.Context, filter control.AuditFilter) ([]control.AuditEvent, error) {
@@ -74,6 +79,9 @@ func (s *AuditService) Record(ctx context.Context, event control.AuditEvent) (co
 		return control.AuditEvent{}, wrapStoreError("audit.record", "append audit event", err)
 	}
 	event.ID = id
+	if event.Action != "subscriptions.refresh" {
+		s.logs.Info(ctx, "control-plane", auditActivityMessage(event), auditActivityFields(event))
+	}
 	return event, nil
 }
 

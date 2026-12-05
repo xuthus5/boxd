@@ -650,7 +650,7 @@ func (c *Controller) settingsPage(ctx *ui.Context) {
 				})
 			})
 			c.sectionDivider(ctx)
-			c.sectionHeader(ctx, "启动", "控制系统登录后的启动行为", nil)
+			c.sectionHeader(ctx, "启动", "控制系统登录与 BOXD 启动时的行为", nil)
 			ui.Row(ctx).FillWidth().AlignItems(ui.Center).Children(func() {
 				ui.Column(ctx).Grow(1).Gap(2).Children(func() {
 					ui.Text(ctx, "开机自启动").FontSize(12.5).FontWeight(600).SingleLine()
@@ -661,20 +661,45 @@ func (c *Controller) settingsPage(ctx *ui.Context) {
 					c.setLaunchAtLogin(launchAtLogin)
 				}
 			})
+			ui.Row(ctx).FillWidth().AlignItems(ui.Center).Children(func() {
+				ui.Column(ctx).Grow(1).Gap(2).Children(func() {
+					ui.Text(ctx, "随程序启动内核").FontSize(12.5).FontWeight(600).SingleLine()
+					ui.Text(ctx, "BOXD 启动后自动启动内核，无需手动点击").FontSize(10.5).TextColor(p.TextFaint).SingleLine()
+				})
+				kernelAutoStart := settingBool(c.settingsDraft, control.SettingKernelAutoStart, false)
+				if ui.Switch(ctx, &kernelAutoStart).Label("随程序启动内核").Changed() {
+					c.setKernelAutoStart(kernelAutoStart)
+				}
+			})
 			c.sectionDivider(ctx)
 			c.sectionHeader(ctx, "本地环境", "应用数据与配置仅保存在当前设备", nil)
-			c.pathRow(ctx, "数据目录", c.runtime.DataDir)
-			c.pathRow(ctx, "数据库", c.runtime.DatabasePath)
+			c.pathRow(ctx, "数据目录", c.runtime.DataDir, c.openDataDirectory)
 		})
 	})
 }
 
-func (c *Controller) pathRow(ctx *ui.Context, label, value string) {
+func (c *Controller) pathRow(ctx *ui.Context, label, value string, action func()) {
 	p := c.colors()
-	ui.Row(ctx).FillWidth().Padding(8, 0).AlignItems(ui.Center).Gap(12).Children(func() {
+	if action == nil {
+		ui.Row(ctx).FillWidth().Padding(8, 0).AlignItems(ui.Center).Gap(12).Children(func() {
+			ui.Text(ctx, label).FontSize(11.5).TextColor(p.TextMuted).Width(100).SingleLine()
+			ui.Text(ctx, valueOrDash(value)).FontSize(11.5).Font("monospace").Grow(1).SingleLine().Tooltip(value)
+		})
+		return
+	}
+	row := ui.ButtonBase(ctx).Key("path-"+label).Label("打开"+label).FillWidth().Height(36).Padding(8, 10).Radius(8).
+		AlignItems(ui.Center).Gap(12).Cursor(ui.CursorPointer).Tooltip("在文件管理器中打开" + label)
+	row.Children(func() {
 		ui.Text(ctx, label).FontSize(11.5).TextColor(p.TextMuted).Width(100).SingleLine()
-		ui.Text(ctx, valueOrDash(value)).FontSize(11.5).Font("monospace").Grow(1).SingleLine().Tooltip(value)
+		ui.Text(ctx, valueOrDash(value)).FontSize(11.5).Font("monospace").Grow(1).SingleLine()
+		ui.Icon(ctx, iconArrowRight).FontSize(13).TextColor(p.TextFaint)
 	})
+	if row.Hovered() {
+		row.Background(p.SurfaceAlt)
+	}
+	if row.Clicked() {
+		action()
+	}
 }
 
 func (c *Controller) aboutPage(ctx *ui.Context) {

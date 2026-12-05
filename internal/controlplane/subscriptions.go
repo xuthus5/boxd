@@ -19,6 +19,7 @@ type SubscriptionService struct {
 	downloader control.Downloader
 	parser     control.SubscriptionParser
 	settings   control.SettingsAPI
+	logs       *OperationLogger
 	now        func() time.Time
 }
 
@@ -26,6 +27,14 @@ var _ control.SubscriptionAPI = (*SubscriptionService)(nil)
 
 func NewSubscriptionService(profile *ProfileService, downloader control.Downloader, parser control.SubscriptionParser, settings control.SettingsAPI) *SubscriptionService {
 	return &SubscriptionService{profile: profile, downloader: downloader, parser: parser, settings: settings, now: time.Now}
+}
+
+// SetOperationLogger installs application-level logging for refresh outcomes.
+func (s *SubscriptionService) SetOperationLogger(logs *OperationLogger) {
+	if s == nil {
+		return
+	}
+	s.logs = logs
 }
 
 func (s *SubscriptionService) List(ctx context.Context) ([]control.Subscription, error) {
@@ -136,12 +145,33 @@ func (s *SubscriptionService) Delete(ctx context.Context, id string) error {
 			}
 		}
 		state.Nodes = nodes
+		pruneDanglingEgressReferences(state)
 		return nil
 	})
 	return err
 }
 
-func (s *SubscriptionService) Refresh(ctx context.Context, id string) (control.SubscriptionRefreshResult, error) {
+func (s *SubscriptionService) Refresh(ctx context.Context, id string) (refreshResult control.SubscriptionRefreshResult, err error) {
+	startedAt := time.Now()
+	subscriptionName := ""
+	defer func() {
+		fields := map[string]any{"action": "subscriptions.refresh", "subscription_id": id, "duration_ms": time.Since(startedAt).Milliseconds()}
+		if subscriptionName != "" {
+			fields["name"] = subscriptionName
+		}
+		if err != nil {
+			s.logs.Error(ctx, "subscriptions", "刷新订阅失败", fields, err)
+			return
+		}
+		if refreshResult.NotModified {
+			s.logs.Info(ctx, "subscriptions", "订阅未变化", fields)
+			return
+		}
+		fields["added"] = refreshResult.Added
+		fields["updated"] = refreshResult.Updated
+		fields["removed"] = refreshResult.Removed
+		s.logs.Info(ctx, "subscriptions", fmt.Sprintf("订阅同步完成：新增 %d，更新 %d，移除 %d", refreshResult.Added, refreshResult.Updated, refreshResult.Removed), fields)
+	}()
 	if s.downloader == nil {
 		return control.SubscriptionRefreshResult{}, capabilityUnavailable("subscriptions.refresh", "subscription downloader")
 	}
@@ -164,6 +194,8 @@ func (s *SubscriptionService) Refresh(ctx context.Context, id string) (control.S
 	if !found {
 		return control.SubscriptionRefreshResult{}, notFound("subscription", id)
 	}
+	subscriptionName = subscription.Name
+	s.logs.Info(ctx, "subscriptions", "开始刷新订阅："+subscriptionName, map[string]any{"action": "subscriptions.refresh", "subscription_id": id, "name": subscriptionName})
 	if strings.TrimSpace(subscription.URL) == "" {
 		return control.SubscriptionRefreshResult{}, kernel.NewError(kernel.ErrCodeInvalidConfig, "subscriptions.refresh", "subscription URL is required")
 	}
@@ -263,6 +295,7 @@ func (s *SubscriptionService) Refresh(ctx context.Context, id string) (control.S
 			refresh.Removed = len(previous)
 		}
 		state.Nodes = append(remaining, remoteNodes...)
+		pruneDanglingEgressReferences(state)
 		return nil
 	})
 	if err != nil {

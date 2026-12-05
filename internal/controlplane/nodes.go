@@ -228,6 +228,7 @@ func (s *NodeService) Delete(ctx context.Context, id string) error {
 			node := state.Nodes[index]
 			state.Nodes = append(state.Nodes[:index], state.Nodes[index+1:]...)
 			markSubscriptionNodeExcluded(state.Subscriptions, node.SubscriptionID, node.ID)
+			pruneDanglingEgressReferences(state)
 			return nil
 		}
 		return notFound("node", id)
