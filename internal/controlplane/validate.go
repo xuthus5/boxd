@@ -12,7 +12,7 @@ import (
 	"github.com/xuthus5/boxd/kernel"
 )
 
-var stableIDPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
+var stableIDPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._!-]*$`)
 
 type stateValidator struct {
 	state control.DesiredState
@@ -93,6 +93,15 @@ func normalizeState(state *control.DesiredState) {
 			chain.Hops[hopIndex].ID = strings.TrimSpace(chain.Hops[hopIndex].ID)
 		}
 	}
+	for index := range state.Routes.Layers {
+		layer := &state.Routes.Layers[index]
+		layer.ID = strings.TrimSpace(layer.ID)
+		layer.Egress.ID = strings.TrimSpace(layer.Egress.ID)
+		if layer.Match != nil {
+			normalizeMatch(layer.Match)
+		}
+		normalizeRouteLayer(layer)
+	}
 	for index := range state.Routes.Rules {
 		rule := &state.Routes.Rules[index]
 		rule.ID = strings.TrimSpace(rule.ID)
@@ -116,36 +125,48 @@ func normalizeRuleSets(ruleSets *[]control.RuleSetDefinition) {
 }
 
 func ensureBuiltinRuleSets(state *control.DesiredState) bool {
-	removed := make(map[string]struct{}, len(state.RemovedRuleSets))
-	for _, name := range state.RemovedRuleSets {
-		removed[name] = struct{}{}
-	}
-	existing := make(map[string]int, len(state.RuleSets))
-	for index, ruleSet := range state.RuleSets {
-		existing[ruleSet.Name] = index
-	}
-	changed := false
+	changed := reconcileRouteLayers(state)
 	for _, builtin := range control.DefaultRuleSetDefinitions() {
-		if index, exists := existing[builtin.Name]; exists {
-			if builtin.Optional && (state.RuleSets[index].Builtin != builtin.Builtin || state.RuleSets[index].Optional != builtin.Optional) {
+		if index, exists := catalogRuleSetIndex(state, builtin.Name); exists {
+			if state.RuleSets[index].Builtin != builtin.Builtin || state.RuleSets[index].Optional != builtin.Optional {
 				legacyBuiltin := state.RuleSets[index].Builtin
 				state.RuleSets[index].Builtin = builtin.Builtin
 				state.RuleSets[index].Optional = builtin.Optional
-				if legacyBuiltin {
+				if builtin.Optional && legacyBuiltin {
 					state.RuleSets[index].Enabled = builtin.Enabled
 				}
 				changed = true
 			}
 			continue
 		}
-		if _, wasRemoved := removed[builtin.Name]; wasRemoved && !builtin.Builtin {
+		if removedRuleSet(state, builtin.Name) && !builtin.Builtin {
 			continue
 		}
 		state.RuleSets = append(state.RuleSets, builtin)
-		existing[builtin.Name] = len(state.RuleSets) - 1
+		changed = true
+	}
+	if ensureLayerRuleSets(state) {
 		changed = true
 	}
 	return changed
+}
+
+func catalogRuleSetIndex(state *control.DesiredState, name string) (int, bool) {
+	for index := range state.RuleSets {
+		if state.RuleSets[index].Name == name {
+			return index, true
+		}
+	}
+	return 0, false
+}
+
+func removedRuleSet(state *control.DesiredState, name string) bool {
+	for _, candidate := range state.RemovedRuleSets {
+		if candidate == name {
+			return true
+		}
+	}
+	return false
 }
 
 func normalizeMatch(match *control.RouteMatch) {
@@ -271,13 +292,47 @@ func (v *stateValidator) validateSubscriptions() {
 	}
 }
 
+func (v *stateValidator) validateRouteLayers() {
+	seen := make(map[string]int, len(v.state.Routes.Layers))
+	for index, layer := range v.state.Routes.Layers {
+		path := fmt.Sprintf("routes.layers[%d]", index)
+		definition, ok := control.RouteLayerDefinitionByID(layer.ID)
+		if !ok {
+			v.add(path+".id", "unknown_route_layer", fmt.Sprintf("route layer %q is not built in", layer.ID), "refresh the application catalog")
+			continue
+		}
+		if previous, exists := seen[layer.ID]; exists {
+			v.add(path+".id", "duplicate_id", fmt.Sprintf("route layer %q is also used by routes.layers[%d]", layer.ID, previous), "use a unique route layer identifier")
+			continue
+		}
+		seen[layer.ID] = index
+		switch layer.Action {
+		case control.RouteActionDirect, control.RouteActionReject:
+		case control.RouteActionEgress:
+			if layer.Egress.Kind != "" {
+				v.validateEgressRef(path+".egress", layer.Egress, true, true)
+			}
+		default:
+			v.add(path+".action", "invalid_route_action", fmt.Sprintf("unsupported route action %q", layer.Action), "use egress, direct, or reject")
+		}
+		if !layer.Enabled {
+			continue
+		}
+		match := layer.EffectiveMatch(definition)
+		if !matchHasCondition(match) {
+			v.add(path+".match", "empty_route_match", "route layer must contain at least one match condition", "select another policy layer")
+		}
+		v.validateMatch(path+".match", match)
+	}
+}
+
 func (v *stateValidator) validateRuleSets() {
 	ids := make(map[string]int, len(v.state.RuleSets))
 	available := make(map[string]control.RuleSetDefinition, len(v.state.RuleSets))
 	for index, ruleSet := range v.state.RuleSets {
 		path := fmt.Sprintf("rule_sets[%d]", index)
 		if !validStableID(ruleSet.Name) {
-			v.add(path+".name", "invalid_id", "rule set name is required and may contain letters, digits, dot, underscore, and dash", "use a stable rule set name")
+			v.add(path+".name", "invalid_id", "rule set name is required and may contain letters, digits, dot, underscore, dash, and exclamation mark", "use a stable rule set name")
 		} else if previous, exists := ids[ruleSet.Name]; exists {
 			v.add(path+".name", "duplicate_id", fmt.Sprintf("rule set %q is also used by rule_sets[%d]", ruleSet.Name, previous), "use a unique rule set name")
 		} else {
@@ -293,16 +348,7 @@ func (v *stateValidator) validateRuleSets() {
 			v.add(path+".format", "invalid_format", fmt.Sprintf("unsupported rule set format %q", ruleSet.Format), "use binary or source")
 		}
 	}
-	if v.state.Routes.Presets.ChinaDirect {
-		for _, name := range []string{"geosite-cn", "geoip-cn"} {
-			if !enabledRuleSet(available, name) {
-				v.add("routes.presets.china_direct", "missing_rule_set", fmt.Sprintf("China-direct preset requires enabled rule set %q", name), "enable the built-in rule set or disable the preset")
-			}
-		}
-	}
-	if v.state.Routes.Presets.AdBlock && !enabledRuleSet(available, "geosite-ads") {
-		v.add("routes.presets.ad_block", "missing_rule_set", "ad-block preset requires enabled rule set \"geosite-ads\"", "enable the built-in rule set or disable the preset")
-	}
+
 }
 
 func enabledRuleSet(available map[string]control.RuleSetDefinition, name string) bool {
@@ -513,6 +559,7 @@ func (v *stateValidator) validateRoutes() {
 	if v.state.Routes.Mode == control.RouteModeGlobal && v.state.Routes.DefaultEgress.Kind == control.EgressKindDirect {
 		v.add("routes.default_egress", "missing_proxy_egress", "global mode requires a proxy egress", "select a node, group, or chain before enabling global mode")
 	}
+	v.validateRouteLayers()
 
 	ids := make(map[string]int, len(v.state.Routes.Rules))
 	for index, rule := range v.state.Routes.Rules {

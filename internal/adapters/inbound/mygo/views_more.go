@@ -154,24 +154,14 @@ func (c *Controller) routesPage(ctx *ui.Context) {
 						c.setDefaultEgress(egressRefFromLabel(current, c.snapshot))
 					}
 				})
-				ui.Row(ctx).Gap(18).Padding(0, 0, 3, 0).Children(func() {
-					c.presetSwitch(ctx, "绕过局域网", c.snapshot.Routes.Presets.BypassLAN, func(value bool) {
-						presets := c.snapshot.Routes.Presets
-						presets.BypassLAN = value
-						c.setPresets(presets)
-					})
-					c.presetSwitch(ctx, "国内直连", c.snapshot.Routes.Presets.ChinaDirect, func(value bool) {
-						presets := c.snapshot.Routes.Presets
-						presets.ChinaDirect = value
-						c.setPresets(presets)
-					})
-					c.presetSwitch(ctx, "广告拦截", c.snapshot.Routes.Presets.AdBlock, func(value bool) {
-						presets := c.snapshot.Routes.Presets
-						presets.AdBlock = value
-						c.setPresets(presets)
-					})
+				ui.Column(ctx).Grow(1).MinWidth(220).Gap(4).Children(func() {
+					ui.Text(ctx, "策略分层").FontSize(11).FontWeight(600).TextColor(p.TextMuted)
+					ui.Text(ctx, "代理类策略跟随默认出口，可在下方逐层启用或停用。").FontSize(10.5).TextColor(p.TextFaint)
 				})
 			})
+			c.sectionDivider(ctx)
+			c.sectionHeader(ctx, "策略分层", "按优先级从上到下匹配；代理层跟随默认出口", nil)
+			c.routeLayerTable(ctx)
 			c.sectionDivider(ctx)
 			c.sectionHeader(ctx, "自定义规则", fmt.Sprintf("%d 条规则 · 按显示顺序自上而下匹配", len(c.snapshot.Routes.Rules)), nil)
 			if len(c.snapshot.Routes.Rules) == 0 {
@@ -242,17 +232,6 @@ func (c *Controller) routesPage(ctx *ui.Context) {
 				}
 			}).Grow(1).Height(c.tableHeightForRows(ctx, len(rules)))
 		})
-	})
-}
-
-func (c *Controller) presetSwitch(ctx *ui.Context, label string, value bool, apply func(bool)) {
-	p := c.colors()
-	ui.Column(ctx).Gap(5).AlignItems(ui.Center).Children(func() {
-		ui.Text(ctx, label).FontSize(10.5).TextColor(p.TextMuted).SingleLine()
-		current := value
-		if ui.Switch(ctx, &current).Label(label).Changed() {
-			apply(current)
-		}
 	})
 }
 
@@ -899,8 +878,80 @@ func egressOptionLabel(ref control.EgressRef, s snapshot) string {
 	return ref.ID
 }
 
+func (c *Controller) routeLayerTable(ctx *ui.Context) {
+	p := c.colors()
+	layers := c.snapshot.Routes.Layers
+	cols := []ui.TableColumn{
+		{Title: "策略", MinWidth: 220},
+		{Title: "匹配条件", MinWidth: 260},
+		{Title: "动作", Width: 88},
+		{Title: "目标", Width: 190},
+		{Title: "状态", Width: 80},
+		{Title: "启用", Width: 70, Fixed: true},
+		{Title: "操作", Width: 64, Fixed: true},
+	}
+	state := c.tableState("route-layers")
+	ui.Table(ctx, state, cols, len(layers), func(row, col int) {
+		layer := layers[row]
+		definition, _ := control.RouteLayerDefinitionByID(layer.ID)
+		match := layer.EffectiveMatch(definition)
+		switch col {
+		case 0:
+			ui.Column(ctx).Gap(2).Children(func() {
+				ui.Text(ctx, definition.Name).FontSize(12.5).FontWeight(600).SingleLine()
+				ui.Text(ctx, definition.Description).FontSize(10.5).TextColor(p.TextMuted).SingleLine().Tooltip(definition.Description)
+			})
+		case 1:
+			text := routeMatchSummary(match)
+			if layer.Match != nil {
+				text += " · 自定义"
+			}
+			ui.Text(ctx, text).FontSize(11.5).TextColor(p.TextMuted).SingleLine().Tooltip(text)
+		case 2:
+			c.smallPill(ctx, routeActionLabel(string(layer.Action)), p.Sky, p.SurfaceAlt)
+		case 3:
+			text := routeLayerTargetLabel(c.snapshot.Routes, layer, c.snapshot)
+			ui.Text(ctx, text).FontSize(11.5).TextColor(p.TextMuted).SingleLine().Tooltip(text)
+		case 4:
+			status := boolLabel(layer.Enabled, "启用", "停用")
+			tone, fill := p.Success, p.SuccessSoft
+			if !layer.Enabled {
+				tone, fill = p.TextMuted, p.SurfaceAlt
+			}
+			c.smallPill(ctx, status, tone, fill)
+		case 5:
+			enabled := layer.Enabled
+			if ui.Switch(ctx, &enabled).Label("启用 " + definition.Name).Changed() {
+				c.patchRouteLayer(layer.ID, control.RouteLayerPatch{Enabled: &enabled})
+			}
+		case 6:
+			if c.iconAction(ctx, iconEdit, "编辑策略层 "+definition.Name, false).Clicked() {
+				c.openEditor(editorRouteLayer, layer.ID)
+			}
+		}
+	}).Grow(1).Height(c.tableHeightForRows(ctx, len(layers)))
+}
+func routeLayerTargetLabel(routes control.RouteProfile, layer control.RouteLayer, s snapshot) string {
+	switch layer.Action {
+	case control.RouteActionDirect:
+		return "直连"
+	case control.RouteActionReject:
+		return "拒绝"
+	}
+	if layer.Egress.Kind == "" {
+		return "默认出口（" + labelForEgress(routes.DefaultEgress, s) + "）"
+	}
+	return labelForEgress(layer.Egress, s)
+}
+
 func routeMatchSummary(match control.RouteMatch) string {
 	parts := make([]string, 0, 8)
+	if match.PrivateIP {
+		parts = append(parts, "私网地址")
+	}
+	if match.SourcePrivateIP {
+		parts = append(parts, "来源私网地址")
+	}
 	if len(match.Domains) > 0 {
 		parts = append(parts, "域名 "+strings.Join(match.Domains, ", "))
 	}

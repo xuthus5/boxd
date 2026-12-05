@@ -516,28 +516,34 @@ func buildRoute(state control.DesiredState) (map[string]any, error) {
 			"outbound": refTag(*inbound.Egress),
 		})
 	}
-	if state.Routes.Presets.BypassLAN {
-		rules = append(rules, map[string]any{
-			"ip_is_private": true,
-			"action":        "route",
-			"outbound":      directTag,
-		})
-	}
-	if state.Routes.Presets.ChinaDirect {
-		rules = append(rules, map[string]any{
-			"rule_set": []string{"geosite-cn", "geoip-cn"},
-			"action":   "route",
-			"outbound": directTag,
-		})
-	}
-	if state.Routes.Presets.AdBlock {
-		rules = append(rules, map[string]any{
-			"rule_set": []string{"geosite-ads"},
-			"action":   "reject",
-		})
-	}
-
 	findProcess := false
+	for _, layer := range state.Routes.Layers {
+		if !layer.Enabled {
+			continue
+		}
+		definition, ok := control.RouteLayerDefinitionByID(layer.ID)
+		if !ok {
+			continue
+		}
+		rule := control.RouteRule{
+			ID:     layer.ID,
+			Name:   definition.Name,
+			Match:  layer.EffectiveMatch(definition),
+			Action: layer.Action,
+			Egress: layer.Egress,
+		}
+		if rule.Action == control.RouteActionEgress && rule.Egress.Kind == "" {
+			rule.Egress = state.Routes.DefaultEgress
+		}
+		rendered, err := routeRule(rule)
+		if err != nil {
+			return nil, err
+		}
+		if len(rule.Match.ProcessNames) > 0 || len(rule.Match.ProcessPaths) > 0 {
+			findProcess = true
+		}
+		rules = append(rules, rendered)
+	}
 	for _, rule := range state.Routes.Rules {
 		if rule.Disabled {
 			continue
@@ -647,12 +653,18 @@ func buildRuleSets(state control.DesiredState) ([]map[string]any, error) {
 		definitions[ruleSet.Name] = ruleSet
 	}
 	needed := make(map[string]struct{})
-	if state.Routes.Presets.ChinaDirect {
-		needed["geosite-cn"] = struct{}{}
-		needed["geoip-cn"] = struct{}{}
-	}
-	if state.Routes.Presets.AdBlock {
-		needed["geosite-ads"] = struct{}{}
+	for _, layer := range state.Routes.Layers {
+		if !layer.Enabled {
+			continue
+		}
+		definition, ok := control.RouteLayerDefinitionByID(layer.ID)
+		if !ok {
+			continue
+		}
+		match := layer.EffectiveMatch(definition)
+		for _, tag := range match.RuleSets {
+			needed[tag] = struct{}{}
+		}
 	}
 	for _, rule := range state.Routes.Rules {
 		if rule.Disabled {

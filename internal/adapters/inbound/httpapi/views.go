@@ -136,12 +136,28 @@ type routeRuleView struct {
 	Egress    control.EgressRef   `json:"egress"`
 }
 
+type routeLayerView struct {
+	ID              string              `json:"id"`
+	Name            string              `json:"name"`
+	Description     string              `json:"description"`
+	Band            int                 `json:"band"`
+	Enabled         bool                `json:"enabled"`
+	Action          control.RouteAction `json:"route_action"`
+	ActionUI        string              `json:"action"`
+	Target          string              `json:"target"`
+	Condition       string              `json:"condition"`
+	Egress          control.EgressRef   `json:"egress"`
+	Match           control.RouteMatch  `json:"match"`
+	MatchCustomized bool                `json:"match_customized"`
+	RuleSets        []string            `json:"rule_sets"`
+}
+
 type routeView struct {
-	Mode          control.RouteMode    `json:"mode"`
-	DefaultEgress control.EgressRef    `json:"default_egress"`
-	DefaultTarget string               `json:"default_target"`
-	Presets       control.RoutePresets `json:"presets"`
-	Rules         []routeRuleView      `json:"rules"`
+	Mode          control.RouteMode `json:"mode"`
+	DefaultEgress control.EgressRef `json:"default_egress"`
+	DefaultTarget string            `json:"default_target"`
+	Layers        []routeLayerView  `json:"layers"`
+	Rules         []routeRuleView   `json:"rules"`
 }
 
 type dnsSlotView struct {
@@ -531,7 +547,8 @@ func makeRouteViews(routes control.RouteProfile, catalog control.EgressCatalog) 
 
 func makeRouteViewsWithObservation(routes control.RouteProfile, catalog control.EgressCatalog, observation observationSnapshot) routeView {
 	names := egressNames(catalog)
-	result := routeView{Mode: routes.Mode, DefaultEgress: routes.DefaultEgress, DefaultTarget: egressLabel(routes.DefaultEgress, names), Presets: routes.Presets}
+	result := routeView{Mode: routes.Mode, DefaultEgress: routes.DefaultEgress, DefaultTarget: egressLabel(routes.DefaultEgress, names)}
+	result.Layers = makeRouteLayerViews(routes, names)
 	result.Rules = make([]routeRuleView, 0, len(routes.Rules))
 	for _, rule := range routes.Rules {
 		condition, conditionType := describeMatch(rule.Match)
@@ -584,6 +601,42 @@ func egressLabel(ref control.EgressRef, names map[string]string) string {
 	return ref.ID
 }
 
+func makeRouteLayerViews(routes control.RouteProfile, names map[string]string) []routeLayerView {
+	stateByID := make(map[string]control.RouteLayer, len(routes.Layers))
+	for _, layer := range routes.Layers {
+		stateByID[layer.ID] = layer
+	}
+	definitions := control.RouteLayerDefinitions()
+	result := make([]routeLayerView, 0, len(definitions))
+	for _, definition := range definitions {
+		layer, ok := stateByID[definition.ID]
+		if !ok {
+			continue
+		}
+		match := layer.EffectiveMatch(definition)
+		condition, _ := describeMatch(match)
+		target := egressLabel(layer.Egress, names)
+		switch layer.Action {
+		case control.RouteActionDirect:
+			target = "直连"
+		case control.RouteActionReject:
+			target = "拒绝"
+		case control.RouteActionEgress:
+			if layer.Egress.Kind == "" {
+				target = "跟随默认出口（" + egressLabel(routes.DefaultEgress, names) + "）"
+			}
+		}
+		result = append(result, routeLayerView{
+			ID: definition.ID, Name: definition.Name, Description: definition.Description,
+			Band: definition.Band, Enabled: layer.Enabled, Action: layer.Action,
+			ActionUI: actionLabel(layer.Action, layer.Egress), Target: target,
+			Condition: condition, Egress: layer.Egress, Match: match,
+			MatchCustomized: layer.Match != nil, RuleSets: append([]string(nil), match.RuleSets...),
+		})
+	}
+	return result
+}
+
 func actionLabel(action control.RouteAction, egress control.EgressRef) string {
 	switch action {
 	case control.RouteActionDirect:
@@ -591,6 +644,9 @@ func actionLabel(action control.RouteAction, egress control.EgressRef) string {
 	case control.RouteActionReject:
 		return "reject"
 	default:
+		if egress.Kind == "" {
+			return "egress"
+		}
 		if egress.Kind == control.EgressKindChain {
 			return "chain"
 		}
@@ -721,6 +777,13 @@ func makeRuleSetViews(ruleSets []control.RuleSet, now time.Time) []ruleSetView {
 	descriptions := map[string]string{
 		"geosite-cn": "中国大陆域名", "geoip-cn": "中国大陆 IP", "geosite-ads": "广告与追踪域名",
 		"geoip-cn-loyalsoldier": "Loyalsoldier 中国大陆 IP（周更，运营商数据）",
+		"geosite-gfw":           "GFW 域名清单", "geosite-geolocation-!cn": "非中国大陆域名（geolocation-!cn）",
+		"geosite-apple-cn": "Apple 中国大陆可直连服务", "geosite-microsoft": "Microsoft 服务",
+		"geosite-openai": "OpenAI 服务", "geosite-anthropic": "Anthropic 服务",
+		"geosite-google-gemini": "Google Gemini 服务", "geosite-github-copilot": "GitHub Copilot 服务",
+		"geosite-netflix": "Netflix", "geosite-youtube": "YouTube", "geosite-disney": "Disney+",
+		"geosite-hbo": "HBO", "geosite-primevideo": "Prime Video", "geosite-spotify": "Spotify",
+		"geosite-tiktok": "TikTok",
 	}
 	result := make([]ruleSetView, 0, len(ruleSets))
 	for _, ruleSet := range ruleSets {

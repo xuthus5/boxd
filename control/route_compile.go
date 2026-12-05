@@ -3,20 +3,20 @@ package control
 // Compiled route rule kinds identify the source of a route rule in the
 // sing-box configuration produced by the compiler.
 const (
-	CompiledRouteRuleInbound           = "inbound"
-	CompiledRouteRulePresetBypassLAN   = "preset_bypass_lan"
-	CompiledRouteRulePresetChinaDirect = "preset_china_direct"
-	CompiledRouteRulePresetAdBlock     = "preset_ad_block"
-	CompiledRouteRuleCustom            = "custom"
+	CompiledRouteRuleInbound = "inbound"
+	CompiledRouteRuleLayer   = "layer"
+	CompiledRouteRuleCustom  = "custom"
 )
 
 // CompiledRouteRule is one route rule at its index in the compiled sing-box
 // route.rules list. The compiler emits a leading sniff action at index 0,
-// then inbound overrides, presets, and finally custom rules, in that order.
+// then inbound overrides, policy layers, and finally custom rules.
 type CompiledRouteRule struct {
-	Index int
-	Kind  string
-	ID    string
+	Index    int
+	Kind     string
+	ID       string
+	Layer    string
+	RuleSets []string
 }
 
 // CompiledRouteRules returns the route rules the compiler emits for a profile,
@@ -25,7 +25,7 @@ func CompiledRouteRules(routes RouteProfile, inbounds []InboundProfile) []Compil
 	if routes.Mode != RouteModeRules {
 		return nil
 	}
-	result := make([]CompiledRouteRule, 0, len(inbounds)+len(routes.Rules)+3)
+	result := make([]CompiledRouteRule, 0, len(inbounds)+len(routes.Layers)+len(routes.Rules))
 	index := 1 // sing-box always starts with the automatic sniff action.
 	for _, inbound := range inbounds {
 		if !inbound.Enabled || inbound.Egress == nil {
@@ -34,16 +34,22 @@ func CompiledRouteRules(routes RouteProfile, inbounds []InboundProfile) []Compil
 		result = append(result, CompiledRouteRule{Index: index, Kind: CompiledRouteRuleInbound, ID: inbound.ID})
 		index++
 	}
-	if routes.Presets.BypassLAN {
-		result = append(result, CompiledRouteRule{Index: index, Kind: CompiledRouteRulePresetBypassLAN})
-		index++
-	}
-	if routes.Presets.ChinaDirect {
-		result = append(result, CompiledRouteRule{Index: index, Kind: CompiledRouteRulePresetChinaDirect})
-		index++
-	}
-	if routes.Presets.AdBlock {
-		result = append(result, CompiledRouteRule{Index: index, Kind: CompiledRouteRulePresetAdBlock})
+	for _, layer := range routes.Layers {
+		if !layer.Enabled {
+			continue
+		}
+		definition, ok := RouteLayerDefinitionByID(layer.ID)
+		if !ok {
+			continue
+		}
+		match := layer.EffectiveMatch(definition)
+		result = append(result, CompiledRouteRule{
+			Index:    index,
+			Kind:     CompiledRouteRuleLayer,
+			ID:       layer.ID,
+			Layer:    definition.Name,
+			RuleSets: append([]string(nil), match.RuleSets...),
+		})
 		index++
 	}
 	for _, rule := range routes.Rules {

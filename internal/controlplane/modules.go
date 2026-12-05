@@ -457,10 +457,34 @@ func (s *RouteService) SetDefaultEgress(ctx context.Context, egress control.Egre
 	return state.Routes, nil
 }
 
-func (s *RouteService) SetPresets(ctx context.Context, presets control.RoutePresets) (control.RouteProfile, error) {
-	state, err := s.profile.update(ctx, "routes.set_presets", func(state *control.DesiredState) error {
-		state.Routes.Presets = presets
-		return nil
+func (s *RouteService) PatchLayer(ctx context.Context, id string, patch control.RouteLayerPatch) (control.RouteProfile, error) {
+	id = strings.TrimSpace(id)
+	state, err := s.profile.update(ctx, "routes.patch_layer", func(state *control.DesiredState) error {
+		for index := range state.Routes.Layers {
+			layer := &state.Routes.Layers[index]
+			if layer.ID != id {
+				continue
+			}
+			if patch.Enabled != nil {
+				layer.Enabled = *patch.Enabled
+			}
+			if patch.Action != nil {
+				layer.Action = *patch.Action
+			}
+			if patch.Egress != nil {
+				layer.Egress = *patch.Egress
+			}
+			if patch.Match != nil {
+				match := *patch.Match
+				layer.Match = &match
+			}
+			if patch.ResetMatch {
+				layer.Match = nil
+			}
+			normalizeRouteLayer(layer)
+			return nil
+		}
+		return notFound("route layer", id)
 	})
 	if err != nil {
 		return control.RouteProfile{}, err

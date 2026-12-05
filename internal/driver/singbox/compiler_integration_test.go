@@ -49,7 +49,11 @@ func TestGeneratedManagedConfigParsesWithSingBox(t *testing.T) {
 		},
 	}}
 	state.Routes.DefaultEgress = control.EgressRef{Kind: control.EgressKindChain, ID: "relay"}
-	state.Routes.Presets.AdBlock = true
+	for index := range state.Routes.Layers {
+		if state.Routes.Layers[index].ID == control.RouteLayerAdsReject {
+			state.Routes.Layers[index].Enabled = true
+		}
+	}
 	state.Routes.Rules = []control.RouteRule{{
 		ID:     "media",
 		Name:   "Media",

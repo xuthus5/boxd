@@ -67,12 +67,12 @@ func describeMatchedRule(conn kernel.Connection, routes control.RouteProfile, in
 	switch compiled.Kind {
 	case control.CompiledRouteRuleInbound:
 		labels.Rule = "入口指定出口"
-	case control.CompiledRouteRulePresetBypassLAN:
-		labels.Rule = "绕过局域网"
-	case control.CompiledRouteRulePresetChinaDirect:
-		labels.Rule = "国内直连"
-	case control.CompiledRouteRulePresetAdBlock:
-		labels.Rule = "广告拦截"
+	case control.CompiledRouteRuleLayer:
+		if compiled.Layer != "" {
+			labels.Rule = compiled.Layer
+		} else {
+			labels.Rule = compiled.ID
+		}
 	case control.CompiledRouteRuleCustom:
 		labels.Rule = customRuleName(routes.Rules, compiled.ID)
 	default:

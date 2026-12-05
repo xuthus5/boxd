@@ -775,16 +775,21 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '409': { $ref: '#/components/responses/Conflict' }
-  /api/v1/routes/presets:
+  /api/v1/routes/layers/{id}:
     patch:
       tags: [Routing]
-      operationId: setRoutePresets
-      summary: Enable or disable built-in routing presets
+      operationId: patchRouteLayer
+      summary: Enable, disable, or retarget one built-in routing layer
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/RoutePresets' }
+            schema: { $ref: '#/components/schemas/RouteLayerPatch' }
       responses:
         '200':
           description: Updated routing profile.
@@ -793,6 +798,7 @@ paths:
               schema: { $ref: '#/components/schemas/RouteView' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
   /api/v1/routes/rules:
     post:
@@ -1782,21 +1788,43 @@ components:
         match: { $ref: '#/components/schemas/RouteMatch' }
         action: { type: string, enum: [egress, direct, reject] }
         egress: { $ref: '#/components/schemas/EgressRef' }
-    RoutePresets:
+    RouteLayerPatch:
       type: object
-      required: [bypass_lan, china_direct, ad_block]
       properties:
-        bypass_lan: { type: boolean }
-        china_direct: { type: boolean }
-        ad_block: { type: boolean }
+        enabled: { type: boolean }
+        action: { type: string, enum: [egress, direct, reject] }
+        egress: { $ref: '#/components/schemas/EgressRef' }
+        match: { $ref: '#/components/schemas/RouteMatch' }
+        reset_match: { type: boolean, description: Restore the built-in match conditions }
+    RouteLayerView:
+      type: object
+      required: [id, name, description, band, enabled, route_action, action, target, condition, egress, match, match_customized, rule_sets]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        description: { type: string }
+        band: { type: integer }
+        enabled: { type: boolean }
+        route_action: { type: string, enum: [egress, direct, reject] }
+        action: { type: string }
+        target: { type: string }
+        condition: { type: string }
+        egress: { $ref: '#/components/schemas/EgressRef' }
+        match: { $ref: '#/components/schemas/RouteMatch' }
+        match_customized: { type: boolean }
+        rule_sets:
+          type: array
+          items: { type: string }
     RouteView:
       type: object
-      required: [mode, default_egress, default_target, presets, rules]
+      required: [mode, default_egress, default_target, layers, rules]
       properties:
         mode: { type: string, enum: [rules, global, direct] }
         default_egress: { $ref: '#/components/schemas/EgressRef' }
         default_target: { type: string }
-        presets: { $ref: '#/components/schemas/RoutePresets' }
+        layers:
+          type: array
+          items: { $ref: '#/components/schemas/RouteLayerView' }
         rules:
           type: array
           items: { $ref: '#/components/schemas/RouteRule' }

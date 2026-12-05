@@ -25,9 +25,12 @@ export default async function globalSetup() {
       : await context.post('/api/v1/auth/initialize', { data: { password: E2E_PASSWORD } });
     await expectJSON(authResponse, 'authentication');
 
-    await expectJSON(await context.patch('/api/v1/routes/presets', {
-      data: { bypass_lan: false, china_direct: false, ad_block: false },
-    }), 'routing preset isolation');
+    const routeView = await expectJSON(await context.get('/api/v1/routes'), 'route list');
+    for (const layer of routeView.layers) {
+      await expectJSON(await context.patch(`/api/v1/routes/layers/${layer.id}`, {
+        data: { enabled: false },
+      }), `routing layer isolation: ${layer.id}`);
+    }
 
     await mkdir(path.dirname(authState), { recursive: true });
     await context.storageState({ path: authState });

@@ -27,7 +27,7 @@ func (s *Server) registerRouteRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/routes", s.handleRouteGet)
 	mux.HandleFunc("PATCH /api/v1/routes/mode", s.handleRouteMode)
 	mux.HandleFunc("PATCH /api/v1/routes/default-egress", s.handleRouteDefaultEgress)
-	mux.HandleFunc("PATCH /api/v1/routes/presets", s.handleRoutePresets)
+	mux.HandleFunc("PATCH /api/v1/routes/layers/{id}", s.handleRouteLayerPatch)
 	mux.HandleFunc("POST /api/v1/routes/rules", s.handleRouteRuleSave)
 	mux.HandleFunc("PATCH /api/v1/routes/rules/{id}", s.handleRouteRulePatch)
 	mux.HandleFunc("DELETE /api/v1/routes/rules/{id}", s.handleRouteRuleDelete)
@@ -82,19 +82,18 @@ func (s *Server) handleRouteDefaultEgress(w http.ResponseWriter, r *http.Request
 	writeJSON(w, http.StatusOK, view)
 }
 
-func (s *Server) handleRoutePresets(w http.ResponseWriter, r *http.Request) {
-	var presets control.RoutePresets
-	if err := decodeJSON(w, r, &presets); err != nil {
+func (s *Server) handleRouteLayerPatch(w http.ResponseWriter, r *http.Request) {
+	var patch control.RouteLayerPatch
+	if err := decodeJSON(w, r, &patch); err != nil {
 		writeError(w, r, err.(*apiError))
 		return
 	}
-	if _, err := s.app.Routes().SetPresets(r.Context(), presets); err != nil {
+	id := r.PathValue("id")
+	if _, err := s.app.Routes().PatchLayer(r.Context(), id, patch); err != nil {
 		s.writeServiceError(w, r, err)
 		return
 	}
-	s.logs.add("info", "routes", "routing presets changed", map[string]any{
-		"bypass_lan": presets.BypassLAN, "china_direct": presets.ChinaDirect, "ad_block": presets.AdBlock,
-	})
+	s.logs.add("info", "routes", "route layer updated", map[string]any{"id": id, "enabled": patch.Enabled != nil && *patch.Enabled})
 	view, err := s.currentRouteView(r)
 	if err != nil {
 		s.writeServiceError(w, r, err)

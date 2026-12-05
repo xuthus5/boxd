@@ -198,7 +198,7 @@ func TestAuthenticationCookieBearerAndOriginPolicy(t *testing.T) {
 	if inbounds, ok := snapshot["inbounds"].([]any); !ok || len(inbounds) != 2 {
 		t.Fatalf("default inbounds = %#v", snapshot["inbounds"])
 	}
-	if ruleSets, ok := snapshot["rulesets"].([]any); !ok || len(ruleSets) != 4 {
+	if ruleSets, ok := snapshot["rulesets"].([]any); !ok || len(ruleSets) != 6 {
 		t.Fatalf("default rule sets = %#v", snapshot["rulesets"])
 	}
 

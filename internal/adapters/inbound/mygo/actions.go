@@ -170,9 +170,9 @@ func (c *Controller) setDefaultEgress(ref control.EgressRef) {
 	})
 }
 
-func (c *Controller) setPresets(presets control.RoutePresets) {
-	c.run("更新预设策略", func(ctx context.Context, app control.Application) error {
-		_, err := app.Routes().SetPresets(ctx, presets)
+func (c *Controller) patchRouteLayer(id string, patch control.RouteLayerPatch) {
+	c.run("更新策略层", func(ctx context.Context, app control.Application) error {
+		_, err := app.Routes().PatchLayer(ctx, id, patch)
 		return err
 	})
 }

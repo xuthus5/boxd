@@ -27,8 +27,9 @@ func TestRuntimeDelayModeDNSAndConnections(t *testing.T) {
 	ctx := context.Background()
 	state := control.DefaultDesiredState()
 	state.Inbounds[0].Listen.Port = freeRuntimePort(t)
-	state.Routes.Presets.ChinaDirect = false
-	state.Routes.Presets.AdBlock = false
+	for index := range state.Routes.Layers {
+		state.Routes.Layers[index].Enabled = false
+	}
 	document, err := singboxconfig.New().Compile(ctx, state)
 	if err != nil {
 		t.Fatalf("Compile() error = %v", err)

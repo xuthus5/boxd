@@ -131,6 +131,7 @@ const (
 	editorGroup
 	editorChain
 	editorRouteRule
+	editorRouteLayer
 	editorDNS
 	editorRuleSet
 )
@@ -154,14 +155,23 @@ type editorState struct {
 	group groupDraft
 	chain chainDraft
 
-	rule          control.RouteRule
-	matchDomains  string
-	matchSuffixes string
-	matchRuleSets string
-	matchPorts    string
-	action        string
-	egressKind    string
-	egressID      string
+	rule                 control.RouteRule
+	layer                control.RouteLayer
+	matchDomains         string
+	matchSuffixes        string
+	matchKeywords        string
+	matchIPCIDRs         string
+	matchSourceCIDRs     string
+	matchRuleSets        string
+	matchProcessNames    string
+	matchProcessPaths    string
+	matchNetworks        string
+	matchPorts           string
+	matchPrivateIP       bool
+	matchSourcePrivateIP bool
+	action               string
+	egressKind           string
+	egressID             string
 
 	dnsSlot   string
 	dnsServer control.DNSServerConfig
@@ -624,6 +634,37 @@ func (c *Controller) openEditor(kind editorKind, id string) {
 		case control.RouteActionReject:
 			e.egressKind, e.egressID = string(control.EgressKindReject), ""
 		}
+	case editorRouteLayer:
+		for _, layer := range c.snapshot.Routes.Layers {
+			if layer.ID != id {
+				continue
+			}
+			definition, ok := control.RouteLayerDefinitionByID(layer.ID)
+			if !ok {
+				break
+			}
+			e.layer = layer
+			e.name, e.action = definition.Name, string(layer.Action)
+			e.egressKind, e.egressID = string(layer.Egress.Kind), layer.Egress.ID
+			match := layer.EffectiveMatch(definition)
+			e.matchDomains = strings.Join(match.Domains, "\n")
+			e.matchSuffixes = strings.Join(match.DomainSuffixes, "\n")
+			e.matchKeywords = strings.Join(match.DomainKeywords, "\n")
+			e.matchIPCIDRs = strings.Join(match.IPCIDRs, "\n")
+			e.matchSourceCIDRs = strings.Join(match.SourceIPCIDRs, "\n")
+			e.matchRuleSets = strings.Join(match.RuleSets, "\n")
+			e.matchProcessNames = strings.Join(match.ProcessNames, "\n")
+			e.matchProcessPaths = strings.Join(match.ProcessPaths, "\n")
+			e.matchNetworks = strings.Join(match.Networks, ",")
+			ports := make([]string, 0, len(match.Ports))
+			for _, port := range match.Ports {
+				ports = append(ports, strconv.Itoa(int(port)))
+			}
+			e.matchPorts = strings.Join(ports, ",")
+			e.matchPrivateIP = match.PrivateIP
+			e.matchSourcePrivateIP = match.SourcePrivateIP
+			break
+		}
 	case editorDNS:
 		e.dnsSlot = id
 		switch id {
@@ -793,6 +834,30 @@ func (c *Controller) saveEditor(ctx context.Context, app control.Application, e 
 		name, disabled, match, action, egress := rule.Name, rule.Disabled, rule.Match, rule.Action, rule.Egress
 		_, err := app.Routes().PatchRule(ctx, e.id, control.RouteRulePatch{
 			Name: &name, Disabled: &disabled, Match: &match, Action: &action, Egress: &egress,
+		})
+		return err
+	case editorRouteLayer:
+		if e.id == "" {
+			return fmt.Errorf("route layer id is required")
+		}
+		match := control.RouteMatch{
+			Domains:         splitLines(e.matchDomains),
+			DomainSuffixes:  splitLines(e.matchSuffixes),
+			DomainKeywords:  splitLines(e.matchKeywords),
+			IPCIDRs:         splitLines(e.matchIPCIDRs),
+			SourceIPCIDRs:   splitLines(e.matchSourceCIDRs),
+			RuleSets:        splitLines(e.matchRuleSets),
+			ProcessNames:    splitLines(e.matchProcessNames),
+			ProcessPaths:    splitLines(e.matchProcessPaths),
+			Networks:        splitLines(e.matchNetworks),
+			Ports:           parsePorts(e.matchPorts),
+			PrivateIP:       e.matchPrivateIP,
+			SourcePrivateIP: e.matchSourcePrivateIP,
+		}
+		action := control.RouteAction(e.action)
+		egress := control.EgressRef{Kind: control.EgressKind(e.egressKind), ID: strings.TrimSpace(e.egressID)}
+		_, err := app.Routes().PatchLayer(ctx, e.id, control.RouteLayerPatch{
+			Action: &action, Egress: &egress, Match: &match,
 		})
 		return err
 	case editorDNS:

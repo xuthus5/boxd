@@ -36,11 +36,14 @@ func (c *Controller) editorDialog(ctx *ui.Context) {
 					c.editorOpen = false
 				}
 			})
-			if c.editor.kind == editorGroup || c.editor.kind == editorChain {
+			if c.editor.kind == editorGroup || c.editor.kind == editorChain || c.editor.kind == editorRouteLayer {
 				_, height := ctx.Size()
 				limit := float32(520)
 				if c.editor.kind == editorChain {
 					limit = 420
+				}
+				if c.editor.kind == editorRouteLayer {
+					limit = 560
 				}
 				bodyHeight := min(limit, max(float32(300), height-300))
 				ui.Scroll(ctx).Key("editor-body").FillWidth().Height(bodyHeight).Gap(14).Padding(0, 2, 8, 2).Children(func() {
@@ -68,6 +71,8 @@ func editorWidth(kind editorKind) float32 {
 	switch kind {
 	case editorRouteRule:
 		return 700
+	case editorRouteLayer:
+		return 760
 	case editorImportLinks:
 		return 600
 	case editorInbound:
@@ -101,6 +106,8 @@ func editorTitle(e editorState) string {
 		return action + "代理链路"
 	case editorRouteRule:
 		return action + "路由规则"
+	case editorRouteLayer:
+		return "编辑策略层 " + e.name
 	case editorDNS:
 		return "编辑 " + dnsSlotLabel(e.dnsSlot)
 	case editorRuleSet:
@@ -129,6 +136,8 @@ func editorHint(kind editorKind) string {
 		return "按本地到目标的顺序选择跳点；支持拖拽与上下按钮排序"
 	case editorRouteRule:
 		return "规则按列表顺序求值，越靠前优先级越高"
+	case editorRouteLayer:
+		return "策略层按固定优先级求值；可直接修改动作、出口与完整匹配条件"
 	case editorDNS:
 		return "地址、协议与出口组合会直接编译为内核 DNS 配置"
 	case editorRuleSet:
@@ -326,6 +335,8 @@ func (c *Controller) editorFields(ctx *ui.Context) {
 				ui.Field(ctx, "端口（逗号分隔）", func() { ui.TextInput(ctx, &e.matchPorts).Label("端口") })
 			})
 		})
+	case editorRouteLayer:
+		c.routeLayerEditorFields(ctx)
 	case editorDNS:
 		ui.Field(ctx, "服务器地址", func() { ui.TextInput(ctx, &e.dnsServer.Address).AutoFocus().Label("服务器地址") })
 		ui.Row(ctx).FillWidth().Gap(12).Children(func() {
@@ -412,6 +423,104 @@ func (c *Controller) editorFields(ctx *ui.Context) {
 	}
 }
 
+func (c *Controller) routeLayerEditorFields(ctx *ui.Context) {
+	e := &c.editor
+	p := c.colors()
+	ui.Row(ctx).FillWidth().Gap(12).Children(func() {
+		ui.Column(ctx).Grow(1).Basis(0).Children(func() {
+			ui.Field(ctx, "策略名称", func() {
+				ui.TextInput(ctx, &e.name).Label("策略名称").Disabled(true)
+			})
+		})
+		ui.Column(ctx).Width(150).Children(func() {
+			ui.Field(ctx, "动作", func() {
+				labels := []string{"指定出口", "直连", "拒绝"}
+				values := []string{string(control.RouteActionEgress), string(control.RouteActionDirect), string(control.RouteActionReject)}
+				current := routeActionLabel(e.action)
+				selector := ui.Select(ctx, &current, labels).Label("动作")
+				if selector.Changed() {
+					e.action = optionValueByLabel(labels, values, current)
+					switch control.RouteAction(e.action) {
+					case control.RouteActionDirect:
+						e.egressKind, e.egressID = string(control.EgressKindDirect), ""
+					case control.RouteActionReject:
+						e.egressKind, e.egressID = string(control.EgressKindReject), ""
+					default:
+						e.egressKind, e.egressID = "", ""
+					}
+				}
+			})
+		})
+		ui.Column(ctx).Grow(1).Basis(0).Children(func() {
+			ui.Field(ctx, "目标出口", func() {
+				options := append([]string{"跟随默认出口"}, egressOptions(c.snapshot)...)
+				current := "跟随默认出口"
+				if e.egressKind != "" {
+					current = egressOptionLabel(control.EgressRef{Kind: control.EgressKind(e.egressKind), ID: e.egressID}, c.snapshot)
+				}
+				selector := ui.Select(ctx, &current, options).Label("目标出口")
+				selector.Disabled(e.action != string(control.RouteActionEgress))
+				if selector.Changed() {
+					if current == "跟随默认出口" {
+						e.egressKind, e.egressID = "", ""
+					} else {
+						ref := egressRefFromLabel(current, c.snapshot)
+						e.egressKind, e.egressID = string(ref.Kind), ref.ID
+					}
+				}
+			})
+		})
+	})
+	ui.Row(ctx).FillWidth().Gap(12).Children(func() {
+		ui.Column(ctx).Grow(1).Basis(0).Children(func() {
+			ui.Field(ctx, "域名（每行一个）", func() { ui.TextArea(ctx, &e.matchDomains).Height(64).Font("monospace").Label("域名") })
+		})
+		ui.Column(ctx).Grow(1).Basis(0).Children(func() {
+			ui.Field(ctx, "域名后缀（每行一个）", func() { ui.TextArea(ctx, &e.matchSuffixes).Height(64).Font("monospace").Label("域名后缀") })
+		})
+	})
+	ui.Row(ctx).FillWidth().Gap(12).Children(func() {
+		ui.Column(ctx).Grow(1).Basis(0).Children(func() {
+			ui.Field(ctx, "域名关键字（每行一个）", func() { ui.TextArea(ctx, &e.matchKeywords).Height(64).Font("monospace").Label("域名关键字") })
+		})
+		ui.Column(ctx).Grow(1).Basis(0).Children(func() {
+			ui.Field(ctx, "规则集（每行一个）", func() { ui.TextArea(ctx, &e.matchRuleSets).Height(64).Font("monospace").Label("规则集") })
+		})
+	})
+	ui.Row(ctx).FillWidth().Gap(12).Children(func() {
+		ui.Column(ctx).Grow(1).Basis(0).Children(func() {
+			ui.Field(ctx, "IP CIDR（每行一个）", func() { ui.TextArea(ctx, &e.matchIPCIDRs).Height(56).Font("monospace").Label("IP CIDR") })
+		})
+		ui.Column(ctx).Grow(1).Basis(0).Children(func() {
+			ui.Field(ctx, "来源 IP CIDR（每行一个）", func() { ui.TextArea(ctx, &e.matchSourceCIDRs).Height(56).Font("monospace").Label("来源 IP CIDR") })
+		})
+	})
+	ui.Row(ctx).FillWidth().Gap(12).Children(func() {
+		ui.Column(ctx).Grow(1).Basis(0).Children(func() {
+			ui.Field(ctx, "进程名（每行一个）", func() { ui.TextArea(ctx, &e.matchProcessNames).Height(56).Font("monospace").Label("进程名") })
+		})
+		ui.Column(ctx).Grow(1).Basis(0).Children(func() {
+			ui.Field(ctx, "进程路径（每行一个）", func() { ui.TextArea(ctx, &e.matchProcessPaths).Height(56).Font("monospace").Label("进程路径") })
+		})
+	})
+	ui.Row(ctx).FillWidth().Gap(16).AlignItems(ui.End).Children(func() {
+		ui.Column(ctx).Width(160).Children(func() {
+			ui.Field(ctx, "网络（tcp,udp）", func() { ui.TextInput(ctx, &e.matchNetworks).Label("网络") })
+		})
+		ui.Column(ctx).Width(160).Children(func() {
+			ui.Field(ctx, "端口（逗号分隔）", func() { ui.TextInput(ctx, &e.matchPorts).Label("端口") })
+		})
+		ui.Column(ctx).Gap(7).Padding(0, 0, 3, 0).Children(func() {
+			ui.Text(ctx, "私网来源").FontSize(10.5).TextColor(p.TextMuted)
+			ui.Switch(ctx, &e.matchSourcePrivateIP).Label("私网来源")
+		})
+		ui.Column(ctx).Gap(7).Padding(0, 0, 3, 0).Children(func() {
+			ui.Text(ctx, "私网目标").FontSize(10.5).TextColor(p.TextMuted)
+			ui.Switch(ctx, &e.matchPrivateIP).Label("私网目标")
+		})
+	})
+	ui.Text(ctx, "留空的字段表示不限制；规则集会按需自动安装并启用。").FontSize(10).TextColor(p.TextMuted)
+}
 func protocolSelector(ctx *ui.Context, value *string) {
 	labels := []string{"Shadowsocks", "VMess", "VLESS", "Trojan", "Hysteria2", "TUIC", "WireGuard"}
 	values := []string{"shadowsocks", "vmess", "vless", "trojan", "hysteria2", "tuic", "wireguard"}

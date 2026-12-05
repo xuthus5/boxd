@@ -219,18 +219,12 @@ type RouteRule struct {
 	Egress   EgressRef   `json:"egress,omitempty"`
 }
 
-// RoutePresets enables built-in policies without exposing raw rule JSON.
-type RoutePresets struct {
-	BypassLAN   bool `json:"bypass_lan"`
-	ChinaDirect bool `json:"china_direct"`
-	AdBlock     bool `json:"ad_block"`
-}
-
-// RouteProfile is the complete routing intent.
+// RouteProfile is the complete routing intent. Built-in policy layers carry
+// the business-level intent; Rules are the user's advanced overrides.
 type RouteProfile struct {
 	Mode          RouteMode    `json:"mode"`
 	DefaultEgress EgressRef    `json:"default_egress"`
-	Presets       RoutePresets `json:"presets"`
+	Layers        []RouteLayer `json:"layers"`
 	Rules         []RouteRule  `json:"rules"`
 }
 
@@ -350,54 +344,13 @@ func DefaultInboundProfiles() []InboundProfile {
 }
 
 // DefaultRouteProfile keeps unmatched traffic direct until the user selects a
-// proxy egress. Common LAN and China-direct presets are on by default.
+// proxy egress. The built-in policy stack handles LAN, China-direct, and
+// overseas traffic before the final egress.
 func DefaultRouteProfile() RouteProfile {
 	return RouteProfile{
 		Mode:          RouteModeRules,
 		DefaultEgress: EgressRef{Kind: EgressKindDirect},
-		Presets: RoutePresets{
-			BypassLAN:   true,
-			ChinaDirect: true,
-			AdBlock:     false,
-		},
-	}
-}
-
-// DefaultRuleSetDefinitions returns the rule sets shipped with boxd: the
-// required routing presets and optional/seeded custom sources. They are
-// ordinary definitions so custom rule sets use the same validation, refresh,
-// and compilation path.
-func DefaultRuleSetDefinitions() []RuleSetDefinition {
-	return []RuleSetDefinition{
-		{
-			Name:    "geosite-cn",
-			URL:     "https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set/geosite-cn.srs",
-			Format:  RuleSetFormatBinary,
-			Enabled: true,
-			Builtin: true,
-		},
-		{
-			Name:    "geoip-cn",
-			URL:     "https://raw.githubusercontent.com/SagerNet/sing-geoip/rule-set/geoip-cn.srs",
-			Format:  RuleSetFormatBinary,
-			Enabled: true,
-			Builtin: true,
-		},
-		{
-			Name:     "geoip-cn-loyalsoldier",
-			URL:      "https://raw.githubusercontent.com/Loyalsoldier/geoip/release/srs/cn.srs",
-			Format:   RuleSetFormatBinary,
-			Enabled:  false,
-			Builtin:  false,
-			Optional: true,
-		},
-		{
-			Name:    "geosite-ads",
-			URL:     "https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set/geosite-category-ads-all.srs",
-			Format:  RuleSetFormatBinary,
-			Enabled: true,
-			Builtin: true,
-		},
+		Layers:        DefaultRouteLayers(),
 	}
 }
 

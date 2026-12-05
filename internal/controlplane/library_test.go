@@ -470,7 +470,7 @@ func TestRuleSetDefinitionAndRefreshStatusAreSeparated(t *testing.T) {
 	})
 
 	defaults, err := application.RuleSets().List(ctx)
-	if err != nil || len(defaults) != 4 {
+	if err != nil || len(defaults) != 6 {
 		t.Fatalf("default rule sets = %+v, %v", defaults, err)
 	}
 	var optional control.RuleSet

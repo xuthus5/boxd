@@ -38,7 +38,11 @@ func TestCompilerRendersStableManagedConfig(t *testing.T) {
 		},
 	}}
 	state.Routes.DefaultEgress = control.EgressRef{Kind: control.EgressKindChain, ID: "relay"}
-	state.Routes.Presets.AdBlock = true
+	for index := range state.Routes.Layers {
+		if state.Routes.Layers[index].ID == control.RouteLayerAdsReject {
+			state.Routes.Layers[index].Enabled = true
+		}
+	}
 	state.Routes.Rules = []control.RouteRule{{
 		ID:     "media",
 		Name:   "Media",
@@ -78,7 +82,7 @@ func TestCompilerRendersStableManagedConfig(t *testing.T) {
 	if route["find_process"] != true {
 		t.Fatalf("route.find_process = %v, want true", route["find_process"])
 	}
-	if len(route["rule_set"].([]any)) != 3 {
+	if len(route["rule_set"].([]any)) != 5 {
 		t.Fatalf("route.rule_set = %#v, want 3 definitions", route["rule_set"])
 	}
 	dns := document["dns"].(map[string]any)
@@ -87,6 +91,128 @@ func TestCompilerRendersStableManagedConfig(t *testing.T) {
 	}
 }
 
+func TestCompilerEmitsEnabledPolicyLayersInOrder(t *testing.T) {
+	state := control.DefaultDesiredState()
+	for index := range state.Routes.Layers {
+		state.Routes.Layers[index].Enabled = false
+	}
+	for index := range state.Routes.Layers {
+		switch state.Routes.Layers[index].ID {
+		case control.RouteLayerAdsReject, control.RouteLayerCNDomainDirect:
+			state.Routes.Layers[index].Enabled = true
+		}
+	}
+	document, err := singboxconfig.New().Compile(context.Background(), state)
+	if err != nil {
+		t.Fatalf("Compile() error = %v", err)
+	}
+	var compiled map[string]any
+	if err := json.Unmarshal(document.Body, &compiled); err != nil {
+		t.Fatalf("generated config is not JSON: %v", err)
+	}
+	rules := compiled["route"].(map[string]any)["rules"].([]any)
+	if len(rules) != 3 {
+		t.Fatalf("rules = %#v, want sniff plus two policy layers", rules)
+	}
+	ads := rules[1].(map[string]any)
+	if ads["action"] != "reject" {
+		t.Fatalf("ads layer action = %v, want reject", ads["action"])
+	}
+	if sets := ads["rule_set"].([]any); len(sets) != 1 || sets[0] != "geosite-ads" {
+		t.Fatalf("ads layer rule_set = %#v", ads["rule_set"])
+	}
+	china := rules[2].(map[string]any)
+	if china["action"] != "route" || china["outbound"] != "direct" {
+		t.Fatalf("china layer = %#v, want direct route", china)
+	}
+	if sets := china["rule_set"].([]any); len(sets) != 1 || sets[0] != "geosite-cn" {
+		t.Fatalf("china layer rule_set = %#v", china["rule_set"])
+	}
+}
+func TestCompilerPlacesSpecificServiceLayersBeforeProxyCore(t *testing.T) {
+	state := control.DefaultDesiredState()
+	for index := range state.Routes.Layers {
+		state.Routes.Layers[index].Enabled = false
+	}
+	for index := range state.Routes.Layers {
+		switch state.Routes.Layers[index].ID {
+		case control.RouteLayerAIServices, control.RouteLayerProxyCore:
+			state.Routes.Layers[index].Enabled = true
+		}
+	}
+	for _, name := range []string{"geosite-openai", "geosite-anthropic", "geosite-google-gemini", "geosite-github-copilot"} {
+		definition, ok := control.RuleSetDefinitionByCatalogName(name)
+		if !ok {
+			t.Fatalf("rule set %q is missing from the catalog", name)
+		}
+		state.RuleSets = append(state.RuleSets, definition)
+	}
+	document, err := singboxconfig.New().Compile(context.Background(), state)
+	if err != nil {
+		t.Fatalf("Compile() error = %v", err)
+	}
+	var compiled map[string]any
+	if err := json.Unmarshal(document.Body, &compiled); err != nil {
+		t.Fatalf("generated config is not JSON: %v", err)
+	}
+	rules := compiled["route"].(map[string]any)["rules"].([]any)
+	if len(rules) != 3 {
+		t.Fatalf("rules = %#v, want sniff plus AI and proxy layers", rules)
+	}
+	ai := rules[1].(map[string]any)
+	if !containsString(ai["rule_set"], "geosite-openai") {
+		t.Fatalf("first policy rule = %#v, want AI services", ai)
+	}
+	proxy := rules[2].(map[string]any)
+	if !containsString(proxy["rule_set"], "geosite-gfw") {
+		t.Fatalf("second policy rule = %#v, want proxy core", proxy)
+	}
+}
+
+func TestCompilerUsesRouteLayerMatchOverride(t *testing.T) {
+	state := control.DefaultDesiredState()
+	for index := range state.Routes.Layers {
+		state.Routes.Layers[index].Enabled = state.Routes.Layers[index].ID == control.RouteLayerProxyCore
+	}
+	match := control.RouteMatch{Domains: []string{"api.example.com"}}
+	for index := range state.Routes.Layers {
+		if state.Routes.Layers[index].ID == control.RouteLayerProxyCore {
+			state.Routes.Layers[index].Match = &match
+		}
+	}
+	document, err := singboxconfig.New().Compile(context.Background(), state)
+	if err != nil {
+		t.Fatalf("Compile() error = %v", err)
+	}
+	var compiled map[string]any
+	if err := json.Unmarshal(document.Body, &compiled); err != nil {
+		t.Fatalf("generated config is not JSON: %v", err)
+	}
+	rules := compiled["route"].(map[string]any)["rules"].([]any)
+	if len(rules) != 2 {
+		t.Fatalf("rules = %#v, want sniff plus proxy layer", rules)
+	}
+	proxy := rules[1].(map[string]any)
+	if !containsString(proxy["domain"], "api.example.com") {
+		t.Fatalf("proxy rule = %#v, want custom domain match", proxy)
+	}
+	if _, exists := proxy["rule_set"]; exists {
+		t.Fatalf("proxy rule = %#v, want rule_set removed by match override", proxy)
+	}
+}
+
+func containsString(value any, target string) bool {
+	values, ok := value.([]any)
+	if !ok {
+		return false
+	}
+	for _, item := range values {
+		if item == target {
+			return true
+		}
+	}
+	return false
+}
 func hasOutboundTag(outbounds []any, tag string) bool {
 	for _, item := range outbounds {
 		outbound, ok := item.(map[string]any)
@@ -99,7 +225,9 @@ func hasOutboundTag(outbounds []any, tag string) bool {
 
 func TestCompilerUsesManagedRuleSetDefinitions(t *testing.T) {
 	state := control.DefaultDesiredState()
-	state.Routes.Presets = control.RoutePresets{}
+	for index := range state.Routes.Layers {
+		state.Routes.Layers[index].Enabled = false
+	}
 	state.RuleSets = append(state.RuleSets, control.RuleSetDefinition{
 		Name: "custom-ads", URL: "https://example.com/custom-ads.srs", Format: control.RuleSetFormatSource, Enabled: true,
 	})

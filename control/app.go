@@ -98,7 +98,7 @@ type RouteAPI interface {
 	Get(ctx context.Context) (RouteProfile, error)
 	SetMode(ctx context.Context, mode RouteMode) (RouteProfile, error)
 	SetDefaultEgress(ctx context.Context, egress EgressRef) (RouteProfile, error)
-	SetPresets(ctx context.Context, presets RoutePresets) (RouteProfile, error)
+	PatchLayer(ctx context.Context, id string, patch RouteLayerPatch) (RouteProfile, error)
 	SaveRule(ctx context.Context, rule RouteRule) (RouteRule, error)
 	PatchRule(ctx context.Context, id string, patch RouteRulePatch) (RouteRule, error)
 	DeleteRule(ctx context.Context, id string) error

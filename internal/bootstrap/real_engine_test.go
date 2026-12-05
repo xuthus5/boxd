@@ -36,8 +36,9 @@ func TestRealSingBoxStartsThroughControlPlane(t *testing.T) {
 	if _, err := app.Control.Inbounds().Save(ctx, mixed); err != nil {
 		t.Fatalf("Inbounds().Save() error = %v", err)
 	}
-	if _, err := app.Control.Routes().SetPresets(ctx, control.RoutePresets{BypassLAN: true}); err != nil {
-		t.Fatalf("Routes().SetPresets() error = %v", err)
+	enabled := true
+	if _, err := app.Control.Routes().PatchLayer(ctx, control.RouteLayerLANDirect, control.RouteLayerPatch{Enabled: &enabled}); err != nil {
+		t.Fatalf("Routes().PatchLayer() error = %v", err)
 	}
 
 	if err := app.Control.Kernel().Start(ctx); err != nil {

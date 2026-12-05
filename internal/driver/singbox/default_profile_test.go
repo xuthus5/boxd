@@ -14,8 +14,9 @@ import (
 func TestGeneratedDefaultProfileStarts(t *testing.T) {
 	state := control.DefaultDesiredState()
 	state.Inbounds[0].Listen.Port = 18080
-	state.Routes.Presets.ChinaDirect = false
-	state.Routes.Presets.AdBlock = false
+	for index := range state.Routes.Layers {
+		state.Routes.Layers[index].Enabled = false
+	}
 	document, err := singboxconfig.New().Compile(context.Background(), state)
 	if err != nil {
 		t.Fatal(err)

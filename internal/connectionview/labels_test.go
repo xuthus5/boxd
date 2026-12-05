@@ -12,8 +12,11 @@ func testRouteProfile() control.RouteProfile {
 	return control.RouteProfile{
 		Mode:          control.RouteModeRules,
 		DefaultEgress: control.EgressRef{Kind: control.EgressKindGroup, ID: "auto"},
-		Presets: control.RoutePresets{
-			BypassLAN: true, ChinaDirect: true, AdBlock: true,
+		Layers: []control.RouteLayer{
+			{ID: control.RouteLayerLANDirect, Enabled: true, Action: control.RouteActionDirect},
+			{ID: control.RouteLayerAdsReject, Enabled: true, Action: control.RouteActionReject},
+			{ID: control.RouteLayerCNDomainDirect, Enabled: true, Action: control.RouteActionDirect},
+			{ID: control.RouteLayerCNIPDirect, Enabled: true, Action: control.RouteActionDirect},
 		},
 		Rules: []control.RouteRule{{
 			ID: "rule-video", Name: "视频分流", Action: control.RouteActionEgress,
@@ -37,7 +40,12 @@ func testCatalog() control.EgressCatalog {
 	}
 }
 
-func TestDescribeMatchedPresets(t *testing.T) {
+func layerName(id string) string {
+	definition, _ := control.RouteLayerDefinitionByID(id)
+	return definition.Name
+}
+
+func TestDescribeMatchedLayers(t *testing.T) {
 	tests := []struct {
 		name     string
 		conn     kernel.Connection
@@ -46,29 +54,36 @@ func TestDescribeMatchedPresets(t *testing.T) {
 		outbound string
 	}{
 		{
-			name:     "bypass lan",
+			name:     "lan direct",
 			conn:     kernel.Connection{RuleIndex: 2, Rule: "ip_is_private=true", Outbound: "direct"},
-			rule:     "绕过局域网",
+			rule:     layerName(control.RouteLayerLANDirect),
 			decision: DecisionDirect,
 			outbound: "直连",
 		},
 		{
-			name:     "china direct",
-			conn:     kernel.Connection{RuleIndex: 3, Rule: "rule_set=[geosite-cn geoip-cn]", Outbound: "direct"},
-			rule:     "国内直连",
-			decision: DecisionDirect,
-			outbound: "直连",
-		},
-		{
-			name:     "ad block",
-			conn:     kernel.Connection{RuleIndex: 4, Rule: "rule_set=[geosite-ads]", Outbound: "reject"},
-			rule:     "广告拦截",
+			name:     "ads reject",
+			conn:     kernel.Connection{RuleIndex: 3, Rule: "rule_set=[geosite-ads]", Outbound: "reject"},
+			rule:     layerName(control.RouteLayerAdsReject),
 			decision: DecisionReject,
 			outbound: "拒绝",
 		},
 		{
+			name:     "cn domain direct",
+			conn:     kernel.Connection{RuleIndex: 4, Rule: "rule_set=[geosite-cn]", Outbound: "direct"},
+			rule:     layerName(control.RouteLayerCNDomainDirect),
+			decision: DecisionDirect,
+			outbound: "直连",
+		},
+		{
+			name:     "cn ip direct",
+			conn:     kernel.Connection{RuleIndex: 5, Rule: "rule_set=[geoip-cn]", Outbound: "direct"},
+			rule:     layerName(control.RouteLayerCNIPDirect),
+			decision: DecisionDirect,
+			outbound: "直连",
+		},
+		{
 			name:     "custom rule",
-			conn:     kernel.Connection{RuleIndex: 5, Rule: "domain_suffix=[example.com]", Outbound: "node-hk"},
+			conn:     kernel.Connection{RuleIndex: 6, Rule: "domain_suffix=[example.com]", Outbound: "node-hk"},
 			rule:     "视频分流",
 			decision: DecisionProxy,
 			outbound: "香港 01",
@@ -114,7 +129,7 @@ func TestDescribeFinalConnectionUsesDefaultEgress(t *testing.T) {
 
 func TestDescribeChainOutbound(t *testing.T) {
 	labels := Describe(kernel.Connection{
-		RuleIndex: 5, Rule: "domain_suffix=[example.com]", Outbound: "chain-chain-1",
+		RuleIndex: 6, Rule: "domain_suffix=[example.com]", Outbound: "chain-chain-1",
 	}, testRouteProfile(), testInbounds(), testCatalog())
 	if labels.Decision != DecisionProxy || labels.Outbound != "前置链" {
 		t.Fatalf("outbound = %q, decision = %q", labels.Outbound, labels.Decision)

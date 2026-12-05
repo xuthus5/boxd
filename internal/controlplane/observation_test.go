@@ -134,10 +134,8 @@ func TestLiveObservationIncludesConnectionsClosedBetweenSamples(t *testing.T) {
 
 func TestCompiledRouteRuleIDsMirrorCompilerOrder(t *testing.T) {
 	routes := control.RouteProfile{
-		Mode: control.RouteModeRules,
-		Presets: control.RoutePresets{
-			BypassLAN: true, ChinaDirect: true, AdBlock: true,
-		},
+		Mode:   control.RouteModeRules,
+		Layers: control.DefaultRouteLayers(),
 		Rules: []control.RouteRule{
 			{ID: "disabled", Disabled: true},
 			{ID: "first"},
@@ -149,10 +147,21 @@ func TestCompiledRouteRuleIDsMirrorCompilerOrder(t *testing.T) {
 		{ID: "tun", Enabled: false, Egress: &control.EgressRef{Kind: control.EgressKindDirect}},
 	}
 	indexes := compiledRouteRuleIDs(routes, inbounds)
-	if indexes[2] != "" {
-		t.Fatalf("index 2 = %q, want no user rule", indexes[2])
+	firstCustomIndex := 1 // automatic sniff action
+	for _, inbound := range inbounds {
+		if inbound.Enabled && inbound.Egress != nil {
+			firstCustomIndex++
+		}
 	}
-	if indexes[5] != "first" || indexes[6] != "second" || len(indexes) != 2 {
+	for _, layer := range routes.Layers {
+		if layer.Enabled {
+			firstCustomIndex++
+		}
+	}
+	if indexes[firstCustomIndex-1] != "" {
+		t.Fatalf("index %d = %q, want no user rule", firstCustomIndex-1, indexes[firstCustomIndex-1])
+	}
+	if indexes[firstCustomIndex] != "first" || indexes[firstCustomIndex+1] != "second" || len(indexes) != 2 {
 		t.Fatalf("compiled rule indexes = %+v", indexes)
 	}
 }

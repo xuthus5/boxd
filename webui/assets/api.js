@@ -88,7 +88,7 @@ export const api = {
   routes: {
     mode: (mode) => request('/routes/mode', { method: 'PATCH', body: { mode } }),
     defaultEgress: (kind, id = '') => request('/routes/default-egress', { method: 'PATCH', body: { kind, id } }),
-    presets: (presets) => request('/routes/presets', { method: 'PATCH', body: presets }),
+    patchLayer: (id, patch) => request(`/routes/layers/${encodeURIComponent(id)}`, { method: 'PATCH', body: patch }),
     replaceRules: (rules) => request('/routes/rules', { method: 'PUT', body: { rules } }),
     saveRule: (rule) => request('/routes/rules', { method: 'POST', body: rule }),
     patchRule: (id, patch) => request(`/routes/rules/${encodeURIComponent(id)}`, { method: 'PATCH', body: patch }),

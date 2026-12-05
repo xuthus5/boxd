@@ -890,11 +890,13 @@ function actionTag(action) {
   const config = {
     chain: { label: '链路', icon: 'link', tone: 'is-violet' },
     group: { label: '分组', icon: 'nodes', tone: 'is-sky' },
+    egress: { label: '代理', icon: 'nodes', tone: 'is-sky' },
     direct: { label: '直连', icon: 'arrow-up-right', tone: 'is-mint' },
     reject: { label: '拒绝', icon: 'shield', tone: 'is-rose' },
   }[action] || { label: action, icon: 'route', tone: 'is-solid' };
   return `<span class="action-chip"><span class="tag ${config.tone}">${icon(config.icon)}${config.label}</span></span>`;
 }
+
 
 function overviewView() {
   const running = state.kernel.state === 'running';
@@ -1574,12 +1576,18 @@ function routesView() {
       <td><div class="cell-actions"><button class="btn btn-sm btn-icon-only" data-action="edit-rule" data-id="${rule.id}" title="编辑规则" aria-label="编辑规则 ${escapeHtml(rule.name)}">${icon('sliders')}</button><button class="btn btn-sm btn-danger" data-action="delete-rule" data-id="${rule.id}" title="删除规则" aria-label="删除规则 ${escapeHtml(rule.name)}">${icon('trash')}删除</button></div></td>
     </tr>
   `).join('');
-  const routePresets = state.snapshot?.routes?.presets || { bypass_lan: false, china_direct: false, ad_block: false };
-  const presets = [
-    { id: 'bypass_lan', icon: 'shield', name: '局域网直连', desc: '私有地址绕过代理出口' },
-    { id: 'china_direct', icon: 'globe', name: '中国大陆直连', desc: '使用 geosite-cn 与 geoip-cn 规则集' },
-    { id: 'ad_block', icon: 'stop', name: '广告拦截', desc: '使用 geosite-ads 规则集拒绝请求' },
-  ];
+  const layers = state.snapshot?.routes?.layers || [];
+  const layerRows = layers.map((layer) => `
+    <div class="preset-card ${layer.enabled ? 'is-selected' : ''}">
+      <button type="button" class="preset-toggle" data-action="toggle-layer" data-id="${escapeHtml(layer.id)}" role="switch" aria-checked="${layer.enabled}">
+        <span class="preset-icon">${icon(layer.route_action === 'reject' ? 'shield' : layer.route_action === 'direct' ? 'arrow-up-right' : 'nodes')}</span>
+        <span class="preset-copy"><strong>${layer.band} · ${escapeHtml(layer.name)}${layer.match_customized ? ' · 自定义匹配' : ''}</strong><span>${escapeHtml(layer.description)}</span><span class="mono faint">${escapeHtml(layer.condition)} · ${escapeHtml(layer.target)}</span></span>
+        ${actionTag(layer.route_action)}
+        <span class="switch switch-sm ${layer.enabled ? 'is-on' : ''}" aria-hidden="true"></span>
+      </button>
+      <button type="button" class="btn btn-sm btn-icon-only" data-action="edit-layer" data-id="${escapeHtml(layer.id)}" title="编辑策略层" aria-label="编辑策略层 ${escapeHtml(layer.name)}">${icon('sliders')}</button>
+    </div>
+  `).join('');
   return `
     <section class="page">
       ${pageHead({
@@ -1597,6 +1605,10 @@ function routesView() {
           </button>
         `).join('')}
       </div>
+      <article class="card">
+        <div class="card-head"><div class="card-head-copy"><h2>策略分层</h2><p>按优先级从上到下匹配；代理层跟随默认出口</p></div></div>
+        <div class="preset-list">${layerRows || '<div class="empty-state"><strong>没有可用的策略层</strong><span>请刷新应用目录</span></div>'}</div>
+      </article>
       <div class="side-grid">
         <article class="card">
           <div class="card-head">
@@ -1623,12 +1635,7 @@ function routesView() {
               </select>
             </div>
           </article>
-          <article class="card">
-            <div class="card-head"><div class="card-head-copy"><h2>路由预设</h2><p>内置策略组合，提交后立即生成新配置</p></div></div>
-            <div class="preset-list">
-              ${presets.map((preset) => `<button class="preset-card ${routePresets[preset.id] ? 'is-selected' : ''}" data-action="toggle-preset" data-key="${preset.id}" role="switch" aria-checked="${Boolean(routePresets[preset.id])}"><span class="preset-icon">${icon(preset.icon)}</span><span class="preset-copy"><strong>${preset.name}</strong><span>${preset.desc}</span></span><span class="switch switch-sm ${routePresets[preset.id] ? 'is-on' : ''}" aria-hidden="true"></span></button>`).join('')}
-            </div>
-          </article>
+
           <article class="card card-tight">
             <div class="system-list">
               <div class="system-row"><span>规则总数</span><strong>${state.routeRules.length} 条</strong></div>
@@ -2210,10 +2217,10 @@ function settingsView() {
   `;
 }
 
-function openModal({ title, description = '', body = '', footer = '' }) {
+function openModal({ title, description = '', body = '', footer = '', className = '' }) {
   modalRoot.hidden = false;
   modalRoot.innerHTML = `
-    <div class="modal" role="dialog" aria-modal="true" aria-label="${escapeHtml(title)}">
+    <div class="modal ${className}" role="dialog" aria-modal="true" aria-label="${escapeHtml(title)}">
       <div class="modal-head">
         <div><h2>${escapeHtml(title)}</h2>${description ? `<p>${escapeHtml(description)}</p>` : ''}</div>
         <button class="icon-button" data-action="modal-close" aria-label="关闭">${icon('close')}</button>
@@ -2657,6 +2664,25 @@ function targetOptionsForAction(action, selected = '') {
   return targetOptions(selected);
 }
 
+function layerTargetOptions(action, selected = '') {
+  if (action === 'direct' || action === 'reject') {
+    return `<option value="${action}:">${action === 'direct' ? '直连' : '拒绝'}</option>`;
+  }
+  return `<option value="" ${selected ? '' : 'selected'}>跟随默认出口</option>${targetOptions(selected)}`;
+}
+
+function listValues(value) {
+  return String(value ?? '').split(/\r?\n|,/).map((item) => item.trim()).filter(Boolean);
+}
+
+function matchLines(values) {
+  return Array.isArray(values) ? values.join('\n') : '';
+}
+
+function layerCheckboxValue(value) {
+  return value ? 'true' : 'false';
+}
+
 function describeRuleForForm(rule) {
   const fields = [
     ['domain_suffix', 'domain_suffixes'],
@@ -2700,12 +2726,16 @@ function incomingSplit(value) {
 
 function openFormModal(kind, id = '') {
   const rule = kind === 'rule' && id ? state.routeRules.find((item) => item.id === id) : null;
+  const layer = kind === 'layer' && id ? (state.snapshot?.routes?.layers || []).find((item) => item.id === id) : null;
   const group = kind === 'group' && id ? groupById(id) : null;
   const chain = kind === 'chain' && id ? state.chains.find((item) => item.id === id) : null;
   const subscription = kind === 'subscription' && id ? state.subscriptions.find((item) => item.id === id) : null;
   const ruleForm = rule ? describeRuleForForm(rule) : { type: 'domain_suffix', values: '' };
   const ruleAction = rule?.route_action || 'egress';
   const ruleTarget = rule?.egress?.kind && rule?.egress?.id ? `${rule.egress.kind}:${rule.egress.id}` : '';
+  const layerAction = layer?.route_action || 'egress';
+  const layerTarget = layer?.egress?.kind ? `${layer.egress.kind}:${layer.egress.id || ''}` : '';
+  const layerMatch = layer?.match || {};
   const subscriptionInterval = subscription?.interval || 21600;
   const intervalValues = [...new Set([0, 3600, 21600, 86400, subscriptionInterval])].sort((left, right) => left - right);
   const intervalLabels = { 0: '不自动刷新', 3600: '每 1 小时', 21600: '每 6 小时', 86400: '每天' };
@@ -2752,6 +2782,29 @@ function openFormModal(kind, id = '') {
         <label class="field full"><span>出口目标</span><select class="select" id="form-rule-target" ${ruleAction !== 'egress' ? 'disabled' : ''}>${targetOptionsForAction(ruleAction, ruleTarget)}</select></label>
       </div>${rule ? `<div class="modal-callout danger" style="margin-top:13px">${icon('alert')}<span>删除规则会立即生成新的运行时配置，正在使用该规则的连接不受影响。</span></div>` : ''}`,
     },
+    layer: {
+      title: layer ? `编辑 ${layer.name}` : '编辑策略层',
+      description: '策略层按固定优先级匹配；保存后立即生成运行时配置',
+      body: `<div class="form-grid">
+        <label class="field"><span>策略</span><input class="input" value="${escapeHtml(layer?.name || '')}" disabled></label>
+        <label class="field"><span>动作</span><select class="select" id="form-layer-action">${[
+          ['egress', '转发到出口'], ['direct', '直连'], ['reject', '拒绝'],
+        ].map(([value, label]) => `<option value="${value}" ${layerAction === value ? 'selected' : ''}>${label}</option>`).join('')}</select></label>
+        <label class="field full"><span>目标出口</span><select class="select" id="form-layer-target" ${layerAction !== 'egress' ? 'disabled' : ''}>${layerTargetOptions(layerAction, layerTarget)}</select></label>
+        <label class="field"><span>域名（每行一个）</span><textarea class="textarea" id="form-layer-domains" rows="2" placeholder="例如 example.com">${escapeHtml(matchLines(layerMatch.domains))}</textarea></label>
+        <label class="field"><span>域名后缀（每行一个）</span><textarea class="textarea" id="form-layer-suffixes" rows="2" placeholder="例如 .example.com">${escapeHtml(matchLines(layerMatch.domain_suffixes))}</textarea></label>
+        <label class="field"><span>域名关键字（每行一个）</span><textarea class="textarea" id="form-layer-keywords" rows="2" placeholder="例如 openai">${escapeHtml(matchLines(layerMatch.domain_keywords))}</textarea></label>
+        <label class="field"><span>规则集（每行一个）</span><textarea class="textarea" id="form-layer-rule-sets" rows="2" placeholder="例如 geosite-openai">${escapeHtml(matchLines(layerMatch.rule_sets))}</textarea></label>
+        <label class="field"><span>IP CIDR（每行一个）</span><textarea class="textarea" id="form-layer-ip-cidrs" rows="2" placeholder="例如 1.1.1.1/32">${escapeHtml(matchLines(layerMatch.ip_cidrs))}</textarea></label>
+        <label class="field"><span>来源 IP CIDR（每行一个）</span><textarea class="textarea" id="form-layer-source-cidrs" rows="2" placeholder="例如 192.168.0.0/16">${escapeHtml(matchLines(layerMatch.source_ip_cidrs))}</textarea></label>
+        <label class="field"><span>进程名（每行一个）</span><textarea class="textarea" id="form-layer-process-names" rows="2" placeholder="例如 chrome.exe">${escapeHtml(matchLines(layerMatch.process_names))}</textarea></label>
+        <label class="field"><span>进程路径（每行一个）</span><textarea class="textarea" id="form-layer-process-paths" rows="2" placeholder="例如 C:\\Program Files\\App\\app.exe">${escapeHtml(matchLines(layerMatch.process_paths))}</textarea></label>
+        <label class="field"><span>网络</span><input class="input" id="form-layer-networks" value="${escapeHtml(matchLines(layerMatch.networks))}" placeholder="tcp,udp"></label>
+        <label class="field"><span>端口（逗号分隔）</span><input class="input" id="form-layer-ports" value="${escapeHtml(Array.isArray(layerMatch.ports) ? layerMatch.ports.join(',') : '')}" placeholder="80,443"></label>
+        <label class="field"><span>命中私网目标</span><select class="select" id="form-layer-private-ip"><option value="false" ${layerMatch.private_ip ? '' : 'selected'}>否</option><option value="true" ${layerMatch.private_ip ? 'selected' : ''}>是</option></select></label>
+        <label class="field"><span>来源为私网</span><select class="select" id="form-layer-source-private-ip"><option value="false" ${layerMatch.source_private_ip ? '' : 'selected'}>否</option><option value="true" ${layerMatch.source_private_ip ? 'selected' : ''}>是</option></select></label>
+      </div><div class="modal-callout" style="margin-top:13px">${icon('shield')}<span>留空的匹配字段表示不限制；规则集会按需安装并启用。恢复默认匹配会清除本层的全部自定义条件。</span></div>`,
+    },
     group: {
       title: group ? '编辑策略组' : '新建策略组', description: 'Selector 手动选择出口，URL Test 按成员自动测速',
       body: `<div class="form-grid">
@@ -2773,7 +2826,8 @@ function openFormModal(kind, id = '') {
   if (!form) return;
   openModal({
     ...form,
-    footer: `<button class="btn" data-action="modal-close">取消</button>${rule ? `<button class="btn btn-danger" data-action="delete-rule" data-id="${escapeHtml(rule.id)}">${icon('trash')}删除</button>` : ''}${group ? `<button class="btn btn-danger" data-action="delete-group" data-id="${escapeHtml(group.id)}">${icon('trash')}删除</button>` : ''}<button class="btn btn-primary" data-action="modal-submit" data-kind="${kind}" data-id="${escapeHtml(id)}">${id ? '保存修改' : '提交'}</button>`,
+    className: kind === 'layer' ? 'modal-wide' : '',
+    footer: `<button class="btn" data-action="modal-close">取消</button>${layer ? `<button class="btn" data-action="reset-layer-match" data-id="${escapeHtml(layer.id)}">恢复默认匹配</button>` : ''}${rule ? `<button class="btn btn-danger" data-action="delete-rule" data-id="${escapeHtml(rule.id)}">${icon('trash')}删除</button>` : ''}${group ? `<button class="btn btn-danger" data-action="delete-group" data-id="${escapeHtml(group.id)}">${icon('trash')}删除</button>` : ''}<button class="btn btn-primary" data-action="modal-submit" data-kind="${kind}" data-id="${escapeHtml(id)}">${id ? '保存修改' : '提交'}</button>`,
   });
 }
 
@@ -2851,6 +2905,34 @@ async function submitForm(kind, id, button) {
         match,
         action: routeAction,
         egress: routeAction === 'egress' && targetKind && targetID ? { kind: targetKind, id: targetID } : { kind: routeAction, id: '' },
+      });
+    }
+    if (kind === 'layer') {
+      const action = inputValue('form-layer-action');
+      const target = inputValue('form-layer-target');
+      const [targetKind, targetID] = target.split(':');
+      const ports = listValues(inputValue('form-layer-ports'))
+        .map(Number)
+        .filter((port) => Number.isInteger(port) && port > 0 && port <= 65535);
+      return api.routes.patchLayer(id, {
+        action,
+        egress: action === 'egress'
+          ? (targetKind ? { kind: targetKind, id: targetID || '' } : { kind: '', id: '' })
+          : { kind: action, id: '' },
+        match: {
+          domains: listValues(inputValue('form-layer-domains')),
+          domain_suffixes: listValues(inputValue('form-layer-suffixes')),
+          domain_keywords: listValues(inputValue('form-layer-keywords')),
+          rule_sets: listValues(inputValue('form-layer-rule-sets')),
+          ip_cidrs: listValues(inputValue('form-layer-ip-cidrs')),
+          source_ip_cidrs: listValues(inputValue('form-layer-source-cidrs')),
+          process_names: listValues(inputValue('form-layer-process-names')),
+          process_paths: listValues(inputValue('form-layer-process-paths')),
+          networks: listValues(inputValue('form-layer-networks')),
+          ports,
+          private_ip: inputValue('form-layer-private-ip') === 'true',
+          source_private_ip: inputValue('form-layer-source-private-ip') === 'true',
+        },
       });
     }
     return null;
@@ -3372,14 +3454,13 @@ async function handleAction(actionEl) {
         icon: 'route',
       });
       break;
-    case 'toggle-preset': {
-      const key = actionEl.dataset.key;
-      const presets = { ...(state.snapshot?.routes?.presets || {}) };
-      presets[key] = !presets[key];
-      await mutate(() => api.routes.presets(presets), {
-        title: `预设已${presets[key] ? '启用' : '停用'}`,
-        message: key,
-        icon: 'sparkles',
+    case 'toggle-layer': {
+      const layer = (state.snapshot?.routes?.layers || []).find((item) => item.id === actionEl.dataset.id);
+      if (!layer) break;
+      await mutate(() => api.routes.patchLayer(layer.id, { enabled: !layer.enabled }), {
+        title: `策略层已${layer.enabled ? '停用' : '启用'}`,
+        message: layer.name,
+        icon: 'route',
       });
       break;
     }
@@ -3410,6 +3491,20 @@ async function handleAction(actionEl) {
     case 'edit-rule':
       openFormModal('rule', id);
       break;
+    case 'edit-layer':
+      openFormModal('layer', id);
+      break;
+    case 'reset-layer-match': {
+      if (!id) break;
+      const layer = (state.snapshot?.routes?.layers || []).find((item) => item.id === id);
+      closeModal();
+      await mutate(() => api.routes.patchLayer(id, { reset_match: true }), {
+        title: '已恢复默认匹配',
+        message: layer?.name || id,
+        icon: 'refresh',
+      });
+      break;
+    }
     case 'delete-rule':
       closeModal();
       openConfirm({ title: '删除路由规则？', description: state.routeRules.find((item) => item.id === id)?.name || id, note: '删除后会立即生成新的运行时配置。', confirmLabel: '删除规则', action: 'do-delete-rule', id });
@@ -3796,11 +3891,12 @@ document.addEventListener('change', async (event) => {
     syncDNSEditorFields();
     return;
   }
-  if (event.target.id === 'form-rule-action') {
-    const target = document.getElementById('form-rule-target');
+  if (event.target.id === 'form-rule-action' || event.target.id === 'form-layer-action') {
+    const isLayer = event.target.id === 'form-layer-action';
+    const target = document.getElementById(isLayer ? 'form-layer-target' : 'form-rule-target');
     if (target) {
       const action = event.target.value;
-      target.innerHTML = targetOptionsForAction(action, '');
+      target.innerHTML = isLayer ? layerTargetOptions(action, '') : targetOptionsForAction(action, '');
       target.disabled = action !== 'egress';
     }
     return;
