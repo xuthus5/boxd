@@ -24,10 +24,14 @@ func (c *Controller) egressPage(ctx *ui.Context) {
 			} else {
 				groups := append([]control.Group(nil), c.snapshot.Catalog.Groups...)
 				sort.SliceStable(groups, func(i, j int) bool { return strings.ToLower(groups[i].Name) < strings.ToLower(groups[j].Name) })
+				nameWidth, currentWidth := float32(180), float32(180)
+				if c.narrow {
+					nameWidth, currentWidth = 130, 80
+				}
 				cols := []ui.TableColumn{
-					{Title: "名称", Width: 180},
+					{Title: "名称", MinWidth: nameWidth},
 					{Title: "类型", Width: 100},
-					{Title: "当前出口", MinWidth: 180},
+					{Title: "当前出口", MinWidth: currentWidth},
 					{Title: "成员", Width: 64, Align: ui.End},
 					{Title: "测速间隔", Width: 92, Align: ui.End},
 					{Title: "操作", Width: tableActionColumnWidth(2), Fixed: true},
@@ -87,9 +91,13 @@ func (c *Controller) egressPage(ctx *ui.Context) {
 			} else {
 				chains := append([]control.ProxyChain(nil), c.snapshot.Catalog.Chains...)
 				sort.SliceStable(chains, func(i, j int) bool { return strings.ToLower(chains[i].Name) < strings.ToLower(chains[j].Name) })
+				nameWidth, orderWidth := float32(190), float32(300)
+				if c.narrow {
+					nameWidth, orderWidth = 140, 200
+				}
 				cols := []ui.TableColumn{
-					{Title: "名称", Width: 190},
-					{Title: "链路顺序", MinWidth: 300},
+					{Title: "名称", MinWidth: nameWidth},
+					{Title: "链路顺序", MinWidth: orderWidth},
 					{Title: "跳点", Width: 64, Align: ui.End},
 					{Title: "操作", Width: tableActionColumnWidth(2), Fixed: true},
 				}
@@ -171,11 +179,11 @@ func (c *Controller) routesPage(ctx *ui.Context) {
 			rules := c.snapshot.Routes.Rules
 			orderWidth, nameWidth, matchWidth, actionWidth, targetWidth, statusWidth, operationWidth := float32(72), float32(180), float32(280), float32(92), float32(160), float32(72), tableActionColumnWidth(2)
 			if c.narrow {
-				orderWidth, nameWidth, matchWidth, actionWidth, targetWidth, statusWidth, operationWidth = 56, 140, 210, 70, 110, 60, tableActionColumnWidth(2)
+				orderWidth, nameWidth, matchWidth, actionWidth, targetWidth, statusWidth, operationWidth = 56, 140, 180, 70, 90, 54, tableActionColumnWidth(2)
 			}
 			cols := []ui.TableColumn{
 				{Title: "顺序", Width: orderWidth, Fixed: true},
-				{Title: "名称", Width: nameWidth},
+				{Title: "名称", MinWidth: nameWidth},
 				{Title: "匹配条件", MinWidth: matchWidth},
 				{Title: "动作", Width: actionWidth},
 				{Title: "目标出口", Width: targetWidth},
@@ -356,11 +364,11 @@ func (c *Controller) dnsRuleTable(ctx *ui.Context) {
 	rules := c.snapshot.DNS.Rules
 	orderWidth, nameWidth, matchWidth, actionWidth, targetWidth, statusWidth, operationWidth := float32(72), float32(180), float32(300), float32(82), float32(140), float32(70), tableActionColumnWidth(2)
 	if c.narrow {
-		orderWidth, nameWidth, matchWidth, actionWidth, targetWidth, statusWidth, operationWidth = 56, 140, 220, 70, 100, 60, tableActionColumnWidth(2)
+		orderWidth, nameWidth, matchWidth, actionWidth, targetWidth, statusWidth, operationWidth = 56, 140, 180, 70, 90, 54, tableActionColumnWidth(2)
 	}
 	cols := []ui.TableColumn{
 		{Title: "顺序", Width: orderWidth, Fixed: true},
-		{Title: "规则", Width: nameWidth},
+		{Title: "规则", MinWidth: nameWidth},
 		{Title: "匹配条件", MinWidth: matchWidth},
 		{Title: "动作", Width: actionWidth},
 		{Title: "目标 / 响应", Width: targetWidth},
@@ -533,12 +541,16 @@ func (c *Controller) ruleSetTable(ctx *ui.Context, key string, ruleSets []contro
 	if allowDelete {
 		actionWidth = tableActionColumnWidth(3)
 	}
+	nameWidth, formatWidth, sizeWidth, timeWidth, statusWidth := float32(200), float32(90), float32(90), float32(130), float32(100)
+	if c.narrow {
+		nameWidth, formatWidth, sizeWidth, timeWidth, statusWidth = 150, 80, 70, 110, 90
+	}
 	cols := []ui.TableColumn{
-		{Title: "名称", Width: 190},
-		{Title: "格式", Width: 90},
-		{Title: "大小", Width: 90, Align: ui.End},
-		{Title: "更新时间", Width: 130},
-		{Title: "状态", Width: 100},
+		{Title: "名称", MinWidth: nameWidth},
+		{Title: "格式", Width: formatWidth},
+		{Title: "大小", Width: sizeWidth, Align: ui.End},
+		{Title: "更新时间", Width: timeWidth},
+		{Title: "状态", Width: statusWidth},
 		{Title: "操作", Width: actionWidth, Fixed: true},
 	}
 	state := c.tableState(key)
@@ -677,7 +689,7 @@ func (c *Controller) connectionsPage(ctx *ui.Context) {
 				{Title: "目标", MinWidth: targetWidth},
 				{Title: "出口", Width: outboundWidth},
 				{Title: "规则", Width: ruleWidth},
-				{Title: "进程", Width: processWidth},
+				{Title: "进程", MinWidth: processWidth},
 				{Title: "流量", Width: trafficWidth, Align: ui.End},
 				{Title: "操作", Width: actionWidth, Fixed: true},
 			}

@@ -285,6 +285,49 @@ func TestNarrowTablesKeepRowActionsInsideViewport(t *testing.T) {
 	}
 }
 
+func TestPrimaryTableColumnsExpandWithWindowWidth(t *testing.T) {
+	longName := "Very long display name " + strings.Repeat("with meaningful segments ", 4)
+	tests := []struct {
+		name   string
+		page   string
+		height int
+		setup  func(*Controller)
+	}{
+		{name: "subscriptions", page: pageSubscriptions, setup: func(c *Controller) { c.snapshot.Subscriptions[0].Name = longName }},
+		{name: "nodes", page: pageNodes, setup: func(c *Controller) { c.snapshot.Catalog.Nodes[0].Name = longName }},
+		{name: "inbounds", page: pageSettings, height: 1200, setup: func(c *Controller) { c.snapshot.Inbounds[0].Name = longName }},
+		{name: "groups", page: pageEgress, setup: func(c *Controller) { c.snapshot.Catalog.Groups[0].Name = longName }},
+		{name: "chains", page: pageEgress, setup: func(c *Controller) { c.snapshot.Catalog.Chains[0].Name = longName }},
+		{name: "routes", page: pageRoutes, setup: func(c *Controller) { c.snapshot.Routes.Rules[0].Name = longName }},
+		{name: "rule sets", page: pageRuleSets, setup: func(c *Controller) { c.snapshot.RuleSets[0].Name = longName }},
+		{name: "dns rules", page: pageDNS, setup: func(c *Controller) { c.snapshot.DNS.Rules[0].Name = longName }},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			height := test.height
+			if height == 0 {
+				height = 860
+			}
+			measure := func(width int) float32 {
+				controller := newViewTestController(ControllerOptions{})
+				controller.page = test.page
+				test.setup(controller)
+				tester := ui.NewTester(controller.View, width, height)
+				bounds, ok := tester.Find(longName)
+				if !ok {
+					t.Fatalf("long value was not rendered at %dpx; texts=%q", width, tester.Texts())
+				}
+				return bounds.W
+			}
+			narrowWidth := measure(1000)
+			wideWidth := measure(1320)
+			if wideWidth <= narrowWidth+5 {
+				t.Fatalf("primary column did not use the extra window width: narrow=%.1fpx wide=%.1fpx", narrowWidth, wideWidth)
+			}
+		})
+	}
+}
+
 func TestConnectionsTableFitsSupportedWindowWidths(t *testing.T) {
 	for _, width := range []int{1080, 1120, 1160, 1200, 1240, 1280, 1320} {
 		t.Run(fmt.Sprintf("%d", width), func(t *testing.T) {

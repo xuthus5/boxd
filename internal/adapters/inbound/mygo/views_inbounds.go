@@ -51,10 +51,14 @@ func (c *Controller) inboundsSettingsSection(ctx *ui.Context) {
 		}
 		return inbounds[i].Kind == control.InboundKindMixed
 	})
+	nameWidth, listenWidth := float32(170), float32(250)
+	if c.narrow {
+		nameWidth, listenWidth = 140, 180
+	}
 	cols := []ui.TableColumn{
-		{Title: "名称", Width: 170},
+		{Title: "名称", MinWidth: nameWidth},
 		{Title: "类型", Width: 90},
-		{Title: "监听 / 接口", MinWidth: 250},
+		{Title: "监听 / 接口", MinWidth: listenWidth},
 		{Title: "UDP", Width: 70},
 		{Title: "状态", Width: 82},
 		{Title: "操作", Width: tableActionColumnWidth(1), Fixed: true},
