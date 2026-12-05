@@ -285,6 +285,33 @@ func TestNarrowTablesKeepRowActionsInsideViewport(t *testing.T) {
 	}
 }
 
+func TestConnectionsTableFitsSupportedWindowWidths(t *testing.T) {
+	for _, width := range []int{1080, 1120, 1160, 1200, 1240, 1280, 1320} {
+		t.Run(fmt.Sprintf("%d", width), func(t *testing.T) {
+			controller := newViewTestController(ControllerOptions{})
+			controller.page = pageConnections
+			controller.snapshot.Kernel.State = kernel.StateRunning
+			connections := make([]kernel.Connection, 40)
+			for index := range connections {
+				connections[index] = kernel.Connection{
+					ID: int64(index + 1), Network: "tcp", Source: "127.0.0.1:51622", Target: "api.github.com:443",
+					Outbound: "Auto Select", Rule: "GitHub",
+					Process: strings.Repeat("very-long-process-path/", 8),
+				}
+			}
+			controller.snapshot.Connections = connections
+			tester := ui.NewTester(controller.View, width, 860)
+			bounds, ok := tester.Find("关闭连接 api.github.com:443")
+			if !ok {
+				t.Fatalf("connection action was not rendered; texts=%q", tester.Texts())
+			}
+			if right := bounds.X + bounds.W; right > float32(width-20) {
+				t.Fatalf("connection action ended at %.1fpx, outside %dpx content area", right, width-20)
+			}
+		})
+	}
+}
+
 func TestConnectionsShowFriendlyRuleAndOutboundLabels(t *testing.T) {
 	controller := newViewTestController(ControllerOptions{})
 	controller.page = pageConnections

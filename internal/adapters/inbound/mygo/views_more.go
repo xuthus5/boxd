@@ -666,8 +666,8 @@ func (c *Controller) connectionsPage(ctx *ui.Context) {
 			conns := append([]kernel.Connection(nil), c.snapshot.Connections...)
 			sort.Slice(conns, func(i, j int) bool { return conns[i].StartedAt.After(conns[j].StartedAt) })
 			networkWidth, sourceWidth, targetWidth, outboundWidth := float32(62), float32(180), float32(240), float32(130)
-			ruleWidth, processWidth, trafficWidth, actionWidth := float32(130), float32(140), float32(90), tableActionColumnWidth(1)
-			if c.narrow {
+			ruleWidth, processWidth, trafficWidth, actionWidth := float32(130), float32(110), float32(90), tableActionColumnWidth(1)
+			if width, _ := ctx.Size(); c.narrow || width < 1280 {
 				networkWidth, sourceWidth, targetWidth, outboundWidth = 64, 120, 160, 90
 				ruleWidth, processWidth, trafficWidth, actionWidth = 80, 80, 64, tableActionColumnWidth(1)
 			}
