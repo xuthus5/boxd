@@ -2040,6 +2040,153 @@ const DNS_DETOURS = [
   { id: 'egress', label: '指定出口' },
 ];
 
+const DNS_RULE_ACTIONS = [
+  { id: 'route', label: '解析到槽位' },
+  { id: 'reject', label: '拒绝解析' },
+  { id: 'predefined', label: '返回指定响应' },
+];
+const DNS_QUERY_TYPES = ['A', 'AAAA', 'CNAME', 'MX', 'NS', 'PTR', 'SOA', 'SRV', 'TXT', 'CAA', 'HTTPS', 'SVCB', 'ANY'];
+const DNS_RCODES = ['NOERROR', 'NXDOMAIN', 'REFUSED', 'SERVFAIL', 'FORMERR', 'NOTIMP'];
+
+function dnsRuleActionLabel(rule) {
+  return DNS_RULE_ACTIONS.find((item) => item.id === rule?.action)?.label || rule?.action || '未设置';
+}
+
+function dnsRuleTargetLabel(rule) {
+  if (rule?.action === 'reject') return '—';
+  if (rule?.action === 'predefined') return rule.rcode || 'NOERROR';
+  return DNS_SLOT_LABELS[rule?.target] || rule?.target || '未指定';
+}
+
+function dnsRuleTargetOptions(selected = '') {
+  return ['domestic', 'foreign', 'default']
+    .map((key) => `<option value="${key}" ${selected === key ? 'selected' : ''}>${DNS_SLOT_LABELS[key]}</option>`)
+    .join('');
+}
+
+function dnsRuleMatchSummary(match = {}) {
+  const parts = [];
+  if (match.domains?.length) parts.push(`域名 ${match.domains.join(', ')}`);
+  if (match.domain_suffixes?.length) parts.push(`后缀 ${match.domain_suffixes.join(', ')}`);
+  if (match.domain_keywords?.length) parts.push(`关键字 ${match.domain_keywords.join(', ')}`);
+  if (match.rule_sets?.length) parts.push(`规则集 ${match.rule_sets.join(', ')}`);
+  if (match.query_types?.length) parts.push(`类型 ${match.query_types.join('/')}`);
+  if (match.inbound_ids?.length) parts.push(`入口 ${match.inbound_ids.join(', ')}`);
+  if (match.source_ip_cidrs?.length) parts.push(`来源 ${match.source_ip_cidrs.join(', ')}`);
+  return parts.length ? parts.join(' · ') : '匹配全部 DNS 查询';
+}
+
+function dnsRuleActionTag(rule) {
+  const config = {
+    route: { label: '解析', tone: 'is-mint', icon: 'globe' },
+    reject: { label: '拒绝', tone: 'is-rose', icon: 'shield' },
+    predefined: { label: '空响应', tone: 'is-amber', icon: 'zap' },
+  }[rule?.action] || { label: rule?.action || '—', tone: 'is-solid', icon: 'route' };
+  return `<span class="action-chip"><span class="tag ${config.tone}">${icon(config.icon)}${config.label}</span></span>`;
+}
+
+function dnsRuleRows() {
+  const rules = state.dnsProfile.rules || [];
+  if (!rules.length) {
+    return `<tr><td colspan="7"><div class="empty-state"><span class="empty-icon">${icon('globe')}</span><strong>还没有 DNS 解析规则</strong><span>规则按列表顺序匹配，命中后决定解析出口或直接返回结果</span><button class="btn btn-primary" data-action="add-dns-rule">${icon('plus')}新建规则</button></div></td></tr>`;
+  }
+  return rules.map((rule, index) => `
+    <tr class="${rule.disabled ? 'is-disabled' : ''}">
+      <td><div class="route-rule-order"><button class="order-button" data-action="move-dns-rule" data-id="${escapeHtml(rule.id)}" data-direction="up" title="上移规则" aria-label="上移规则 ${escapeHtml(rule.name)}" ${index === 0 ? 'disabled' : ''}>${icon('chevron-up')}</button><span class="mono faint">${pad(index + 1)}</span><button class="order-button" data-action="move-dns-rule" data-id="${escapeHtml(rule.id)}" data-direction="down" title="下移规则" aria-label="下移规则 ${escapeHtml(rule.name)}" ${index === rules.length - 1 ? 'disabled' : ''}>${icon('chevron-down')}</button></div></td>
+      <td><div class="cell-primary" title="${escapeHtml(rule.name)}"><strong>${escapeHtml(rule.name)}</strong><span>${escapeHtml(dnsRuleActionLabel(rule))}</span></div></td>
+      <td><div class="condition-text" title="${escapeHtml(dnsRuleMatchSummary(rule.match))}">${escapeHtml(dnsRuleMatchSummary(rule.match))}</div></td>
+      <td>${dnsRuleActionTag(rule)}</td>
+      <td class="muted nowrap" title="${escapeHtml(dnsRuleTargetLabel(rule))}">${escapeHtml(dnsRuleTargetLabel(rule))}</td>
+      <td><button class="switch switch-sm ${rule.disabled ? '' : 'is-on'}" data-action="toggle-dns-rule" data-id="${escapeHtml(rule.id)}" role="switch" aria-checked="${!rule.disabled}" aria-label="切换 DNS 规则 ${escapeHtml(rule.name)}"></button></td>
+      <td><div class="cell-actions"><button class="btn btn-sm btn-icon-only" data-action="edit-dns-rule" data-id="${escapeHtml(rule.id)}" title="编辑规则" aria-label="编辑规则 ${escapeHtml(rule.name)}">${icon('sliders')}</button><button class="btn btn-sm btn-danger" data-action="delete-dns-rule" data-id="${escapeHtml(rule.id)}" title="删除规则" aria-label="删除规则 ${escapeHtml(rule.name)}">${icon('trash')}删除</button></div></td>
+    </tr>
+  `).join('');
+}
+
+function openDNSRuleEditor(id = '') {
+  const rule = id ? (state.dnsProfile.rules || []).find((item) => item.id === id) : null;
+  const match = rule?.match || {};
+  const action = rule?.action || 'route';
+  const target = rule?.target || 'domestic';
+  const rcode = rule?.rcode || 'NOERROR';
+  const inboundIDs = (state.inbounds || []).map((inbound) => inbound.id).join(', ');
+  openModal({
+    title: rule ? '编辑 DNS 规则' : '新建 DNS 规则',
+    description: '规则按顺序匹配；DNS 规则只决定域名如何解析，最终连接走向仍由路由策略决定',
+    className: 'modal-wide',
+    body: `
+      <div class="form-grid">
+        <label class="field full"><span>规则名称</span><input class="input" id="form-dns-rule-name" value="${escapeHtml(rule?.name || '')}" placeholder="例如 国内域名代理解析" maxlength="80" required></label>
+        <label class="field"><span>动作</span><select class="select" id="form-dns-rule-action">${DNS_RULE_ACTIONS.map((item) => `<option value="${item.id}" ${action === item.id ? 'selected' : ''}>${item.label}</option>`).join('')}</select></label>
+        <label class="field" id="form-dns-rule-target-field" ${action === 'route' ? '' : 'hidden'}><span>目标槽位</span><select class="select" id="form-dns-rule-target">${dnsRuleTargetOptions(target)}</select></label>
+        <label class="field" id="form-dns-rule-rcode-field" ${action === 'predefined' ? '' : 'hidden'}><span>响应码</span><select class="select" id="form-dns-rule-rcode">${DNS_RCODES.map((value) => `<option value="${value}" ${rcode === value ? 'selected' : ''}>${value}</option>`).join('')}</select></label>
+        <label class="field"><span>规则状态</span><select class="select" id="form-dns-rule-enabled"><option value="true" ${rule?.disabled ? '' : 'selected'}>启用</option><option value="false" ${rule?.disabled ? 'selected' : ''}>停用</option></select></label>
+      </div>
+      <div class="section-head" style="margin:16px 0 8px"><div><strong>匹配条件</strong><span class="muted">至少填写一项；规则集来自已安装的规则集</span></div></div>
+      <div class="form-grid">
+        <label class="field full"><span>完整域名（每行一个）</span><textarea class="textarea" id="form-dns-rule-domains" rows="2" placeholder="例如 api.openai.com">${escapeHtml(matchLines(match.domains))}</textarea></label>
+        <label class="field full"><span>域名后缀（每行一个）</span><textarea class="textarea" id="form-dns-rule-suffixes" rows="2" placeholder="例如 .cn">${escapeHtml(matchLines(match.domain_suffixes))}</textarea></label>
+        <label class="field full"><span>域名关键字（每行一个）</span><textarea class="textarea" id="form-dns-rule-keywords" rows="2" placeholder="例如 openai">${escapeHtml(matchLines(match.domain_keywords))}</textarea></label>
+        <label class="field full"><span>规则集（每行一个）</span><textarea class="textarea" id="form-dns-rule-rulesets" rows="2" placeholder="例如 geosite-cn">${escapeHtml(matchLines(match.rule_sets))}</textarea></label>
+        <label class="field"><span>查询类型（逗号分隔）</span><input class="input" id="form-dns-rule-query-types" value="${escapeHtml((match.query_types || []).join(', '))}" placeholder="A, AAAA" spellcheck="false"></label>
+        <label class="field"><span>来源 IP CIDR（每行一个）</span><textarea class="textarea" id="form-dns-rule-source-cidrs" rows="2" placeholder="例如 192.168.0.0/16">${escapeHtml(matchLines(match.source_ip_cidrs))}</textarea></label>
+        <label class="field full"><span>入口 ID（逗号分隔）</span><input class="input" id="form-dns-rule-inbounds" value="${escapeHtml((match.inbound_ids || []).join(', '))}" placeholder="${escapeHtml(inboundIDs || 'mixed, tun')}"><small class="field-hint">可用入口：${escapeHtml(inboundIDs || '尚未配置入口')}</small></label>
+      </div>
+      <div class="modal-callout" style="margin-top:13px">${icon('shield')}<span>广告拦截建议使用“返回指定响应 / NOERROR”，让客户端立即得到空结果；需要明确拒绝时选择“拒绝解析”。</span></div>`,
+    footer: `<button class="btn" data-action="modal-close">取消</button>${rule ? `<button class="btn btn-danger" data-action="delete-dns-rule" data-id="${escapeHtml(rule.id)}">${icon('trash')}删除</button>` : ''}<button class="btn btn-primary" data-action="save-dns-rule" data-id="${escapeHtml(id)}">${icon('check')}${rule ? '保存修改' : '创建规则'}</button>`,
+  });
+  syncDNSRuleEditorFields();
+}
+
+function syncDNSRuleEditorFields() {
+  const action = inputValue('form-dns-rule-action') || 'route';
+  const target = document.getElementById('form-dns-rule-target-field');
+  const rcode = document.getElementById('form-dns-rule-rcode-field');
+  if (target) target.hidden = action !== 'route';
+  if (rcode) rcode.hidden = action !== 'predefined';
+}
+
+async function saveDNSRule(id, button) {
+  const name = inputValue('form-dns-rule-name');
+  if (!name) {
+    showToast('无法保存 DNS 规则', '请填写规则名称', 'alert');
+    return;
+  }
+  const action = inputValue('form-dns-rule-action') || 'route';
+  const match = {
+    domains: listValues(inputValue('form-dns-rule-domains')),
+    domain_suffixes: listValues(inputValue('form-dns-rule-suffixes')),
+    domain_keywords: listValues(inputValue('form-dns-rule-keywords')),
+    rule_sets: listValues(inputValue('form-dns-rule-rulesets')),
+    query_types: listValues(inputValue('form-dns-rule-query-types')).map((value) => value.toUpperCase()),
+    source_ip_cidrs: listValues(inputValue('form-dns-rule-source-cidrs')),
+    inbound_ids: listValues(inputValue('form-dns-rule-inbounds')),
+  };
+  if (!Object.values(match).some((values) => values.length)) {
+    showToast('无法保存 DNS 规则', '至少需要填写一项匹配条件', 'alert');
+    return;
+  }
+  const payload = {
+    name,
+    disabled: !directFlag('form-dns-rule-enabled'),
+    match,
+    action,
+  };
+  if (action === 'route') payload.target = inputValue('form-dns-rule-target') || 'domestic';
+  if (action === 'predefined') payload.rcode = inputValue('form-dns-rule-rcode') || 'NOERROR';
+  if (button) button.disabled = true;
+  try {
+    const saved = await mutate(() => id ? api.dns.patchRule(id, payload) : api.dns.saveRule(payload), {
+      title: id ? 'DNS 规则已更新' : 'DNS 规则已创建',
+      message: name,
+      icon: 'globe',
+    });
+    if (saved) closeModal();
+  } finally {
+    if (button) button.disabled = false;
+  }
+}
+
 function dnsProviderLabel(value) {
   return DNS_PROVIDERS.find((provider) => provider.id === value)?.label || value || '未指定';
 }
@@ -2165,6 +2312,14 @@ function settingsView() {
           <div class="setting-row" style="margin-top:5px"><div class="setting-copy"><strong>DNS 解析策略</strong><span>控制 A/AAAA 记录的偏好顺序</span></div><select class="select small" data-setting="dns-strategy" aria-label="DNS 解析策略">
             ${['auto', 'prefer_ipv4', 'prefer_ipv6'].map((value) => `<option value="${value}" ${state.dnsProfile.strategy === value ? 'selected' : ''}>${value}</option>`).join('')}
           </select></div>
+          <div class="card-head" style="margin-top:18px"><div class="card-head-copy"><h2>DNS 解析规则</h2><p>按顺序匹配域名、规则集、查询类型与来源，决定使用哪个 DNS 槽位或直接返回结果</p></div><div class="card-actions"><span class="tag is-sky">${icon('route')}${(state.dnsProfile.rules || []).length} 条</span><button class="btn btn-sm" data-action="add-dns-rule">${icon('plus')}添加规则</button></div></div>
+          <div class="table-wrap" role="region" aria-label="DNS 解析规则列表" tabindex="0">
+            <table class="data-table routes-table">
+              <thead><tr><th></th><th>规则</th><th>匹配条件</th><th>动作</th><th>目标 / 响应</th><th>启用</th><th></th></tr></thead>
+              <tbody>${dnsRuleRows()}</tbody>
+            </table>
+          </div>
+          <div class="modal-callout" style="margin-top:12px">${icon('shield')}<span>DNS 规则只决定“域名如何解析”。连接最终走直连还是代理，仍由路由策略决定；两条链路共享规则集，但不要混用匹配条件。</span></div>
           <div class="modal-callout" style="margin-top:12px">${icon('zap')}<span>“DNS 测速”由控制面主机向各已启用槽位发起真实查询，记录完整网络往返耗时；未执行时显示“未测速”，失败时显示真实错误。</span></div>
         </article>
         <article class="card settings-card wide">
@@ -3674,16 +3829,58 @@ async function handleAction(actionEl) {
       break;
     case 'toggle-dns-slot': {
       const key = actionEl.dataset.key;
-      const profile = currentDNSProfile();
-      if (!profile[key]) break;
-      profile[key].enabled = !profile[key].enabled;
-      await mutate(() => api.dns.updateProfile(profile), {
-        title: `DNS 槽位已${profile[key].enabled ? '启用' : '停用'}`,
+      const slot = state.dnsProfile[key];
+      if (!slot) break;
+      const next = { ...slot, enabled: !slot.enabled };
+      await mutate(() => api.dns.patch({ [key]: next }), {
+        title: `DNS 槽位已${next.enabled ? '启用' : '停用'}`,
         message: key,
         icon: 'globe',
       });
       break;
     }
+    case 'add-dns-rule':
+      openDNSRuleEditor();
+      break;
+    case 'edit-dns-rule':
+      openDNSRuleEditor(id);
+      break;
+    case 'save-dns-rule':
+      await saveDNSRule(id, actionEl);
+      break;
+    case 'toggle-dns-rule': {
+      const rule = (state.dnsProfile.rules || []).find((item) => item.id === id);
+      if (!rule) break;
+      await mutate(() => api.dns.patchRule(id, { disabled: !rule.disabled }), {
+        title: `DNS 规则已${rule.disabled ? '启用' : '停用'}`,
+        message: rule.name,
+        icon: 'globe',
+      });
+      break;
+    }
+    case 'move-dns-rule': {
+      const rules = state.dnsProfile.rules || [];
+      const index = rules.findIndex((item) => item.id === id);
+      const target = actionEl.dataset.direction === 'up' ? index - 1 : index + 1;
+      if (index < 0 || target < 0 || target >= rules.length) break;
+      const next = [...rules];
+      [next[index], next[target]] = [next[target], next[index]];
+      await mutate(() => api.dns.replaceRules(next), {
+        title: 'DNS 规则顺序已更新',
+        message: `${next[target].name} 已${actionEl.dataset.direction === 'up' ? '上移' : '下移'}`,
+        icon: 'globe',
+      });
+      break;
+    }
+    case 'delete-dns-rule':
+      closeModal();
+      openConfirm({ title: '删除 DNS 规则？', description: (state.dnsProfile.rules || []).find((item) => item.id === id)?.name || id, note: '删除后会立即生成新的运行时 DNS 配置。', confirmLabel: '删除规则', action: 'do-delete-dns-rule', id });
+      break;
+    case 'do-delete-dns-rule':
+      if (!id) break;
+      closeModal();
+      await mutate(() => api.dns.removeRule(id), { title: 'DNS 规则已删除', message: id, icon: 'stop' });
+      break;
     case 'toggle-dns-cache':
       await mutate(() => api.dns.patch({ cache: !state.dnsProfile.cache }), {
         title: `DNS 缓存已${state.dnsProfile.cache ? '关闭' : '开启'}`,
@@ -3889,6 +4086,10 @@ document.addEventListener('change', async (event) => {
   }
   if (event.target.id === 'form-dns-detour' || event.target.id === 'form-dns-follow' || event.target.id === 'form-dns-protocol') {
     syncDNSEditorFields();
+    return;
+  }
+  if (event.target.id === 'form-dns-rule-action') {
+    syncDNSRuleEditorFields();
     return;
   }
   if (event.target.id === 'form-rule-action' || event.target.id === 'form-layer-action') {

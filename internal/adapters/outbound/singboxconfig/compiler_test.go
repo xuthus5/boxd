@@ -245,11 +245,90 @@ func TestCompilerUsesManagedRuleSetDefinitions(t *testing.T) {
 	}
 	route := compiled["route"].(map[string]any)
 	ruleSets := route["rule_set"].([]any)
-	if len(ruleSets) != 1 {
-		t.Fatalf("rule_set = %#v, want one custom definition", ruleSets)
+	var custom map[string]any
+	for _, item := range ruleSets {
+		definition := item.(map[string]any)
+		if definition["tag"] == "custom-ads" {
+			custom = definition
+			break
+		}
 	}
-	custom := ruleSets[0].(map[string]any)
-	if custom["tag"] != "custom-ads" || custom["url"] != "https://example.com/custom-ads.srs" || custom["format"] != "source" {
-		t.Fatalf("custom rule set = %#v", custom)
+	if custom == nil || custom["url"] != "https://example.com/custom-ads.srs" || custom["format"] != "source" {
+		t.Fatalf("custom rule set = %#v, all definitions = %#v", custom, ruleSets)
 	}
+}
+
+func TestCompilerRendersOrderedDNSRules(t *testing.T) {
+	state := control.DefaultDesiredState()
+	state.RuleSets = append(state.RuleSets, control.RuleSetDefinition{
+		Name: "geosite-openai", URL: "https://example.com/openai.srs", Format: control.RuleSetFormatBinary, Enabled: true,
+	})
+	state.DNS.Rules = []control.DNSRule{
+		{
+			ID:     "dns-rule-ai",
+			Name:   "AI services",
+			Match:  control.DNSRuleMatch{RuleSets: []string{"geosite-openai"}, QueryTypes: []string{"A", "AAAA"}, InboundIDs: []string{"mixed"}, SourceIPCIDRs: []string{"192.168.0.0/16"}},
+			Action: control.DNSRuleActionRoute,
+			Target: control.DNSRouteTargetForeign,
+		},
+		{
+			ID:     "dns-rule-ads",
+			Name:   "Ads",
+			Match:  control.DNSRuleMatch{Domains: []string{"ads.example.com"}},
+			Action: control.DNSRuleActionPredefined,
+			RCode:  "NOERROR",
+		},
+		{
+			ID:     "dns-rule-bad",
+			Name:   "Reject bad domains",
+			Match:  control.DNSRuleMatch{DomainSuffixes: []string{".bad.example"}},
+			Action: control.DNSRuleActionReject,
+		},
+	}
+	document, err := singboxconfig.New().Compile(context.Background(), state)
+	if err != nil {
+		t.Fatalf("Compile() error = %v", err)
+	}
+	var compiled map[string]any
+	if err := json.Unmarshal(document.Body, &compiled); err != nil {
+		t.Fatalf("generated config is not JSON: %v", err)
+	}
+	dns := compiled["dns"].(map[string]any)
+	rules := dns["rules"].([]any)
+	if len(rules) != 3 {
+		t.Fatalf("dns.rules = %#v, want three rules", rules)
+	}
+	ai := rules[0].(map[string]any)
+	if ai["action"] != "route" || ai["server"] != "dns-foreign" || !containsString(ai["query_type"], "AAAA") {
+		t.Fatalf("AI DNS rule = %#v", ai)
+	}
+	if inbounds := ai["inbound"].([]any); len(inbounds) != 1 || inbounds[0] != control.InboundTag("mixed") {
+		t.Fatalf("AI DNS inbound = %#v", ai["inbound"])
+	}
+	ads := rules[1].(map[string]any)
+	if ads["action"] != "predefined" || ads["rcode"] != "NOERROR" {
+		t.Fatalf("ads DNS rule = %#v", ads)
+	}
+	reject := rules[2].(map[string]any)
+	if reject["action"] != "reject" {
+		t.Fatalf("reject DNS rule = %#v", reject)
+	}
+	route := compiled["route"].(map[string]any)
+	if !containsRuleSetTag(route["rule_set"], "geosite-openai") {
+		t.Fatalf("route.rule_set = %#v, want DNS rule set", route["rule_set"])
+	}
+}
+
+func containsRuleSetTag(value any, target string) bool {
+	items, ok := value.([]any)
+	if !ok {
+		return false
+	}
+	for _, item := range items {
+		definition, ok := item.(map[string]any)
+		if ok && definition["tag"] == target {
+			return true
+		}
+	}
+	return false
 }

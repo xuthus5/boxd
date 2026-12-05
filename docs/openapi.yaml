@@ -1171,6 +1171,84 @@ paths:
               schema: { $ref: '#/components/schemas/DNSProfileView' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '502': { $ref: '#/components/responses/InternalError' }
+  /api/v1/dns/rules:
+    post:
+      tags: [DNS]
+      operationId: saveDNSRule
+      summary: Create or replace an ordered DNS query rule
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DNSRule' }
+      responses:
+        '200':
+          description: Saved DNS rule.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DNSRule' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    put:
+      tags: [DNS]
+      operationId: replaceDNSRules
+      summary: Replace the ordered DNS rule list
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [rules]
+              properties:
+                rules:
+                  type: array
+                  items: { $ref: '#/components/schemas/DNSRule' }
+      responses:
+        '200':
+          description: Ordered DNS rules.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/DNSRule' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/v1/dns/rules/{id}:
+    parameters:
+      - $ref: '#/components/parameters/DNSRuleID'
+    patch:
+      tags: [DNS]
+      operationId: patchDNSRule
+      summary: Update selected fields of a DNS rule
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DNSRulePatch' }
+      responses:
+        '200':
+          description: Updated DNS rule.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DNSRule' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [DNS]
+      operationId: deleteDNSRule
+      summary: Delete a DNS rule
+      responses:
+        '200':
+          description: Deleted identifier.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Deleted' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /api/v1/settings:
     get:
       tags: [Settings]
@@ -1396,6 +1474,11 @@ components:
       required: true
       schema: { type: string }
     RuleID:
+      name: id
+      in: path
+      required: true
+      schema: { type: string }
+    DNSRuleID:
       name: id
       in: path
       required: true
@@ -1914,6 +1997,9 @@ components:
         default: { $ref: '#/components/schemas/DNSServerConfig' }
         strategy: { type: string, example: prefer_ipv4 }
         cache: { type: boolean }
+        rules:
+          type: array
+          items: { $ref: '#/components/schemas/DNSRule' }
     DNSPatch:
       type: object
       properties:
@@ -1947,6 +2033,38 @@ components:
             slots:
               type: array
               items: { $ref: '#/components/schemas/DNSSlotView' }
+    DNSRuleMatch:
+      type: object
+      properties:
+        domains: { type: array, items: { type: string } }
+        domain_suffixes: { type: array, items: { type: string } }
+        domain_keywords: { type: array, items: { type: string } }
+        rule_sets: { type: array, items: { type: string } }
+        query_types:
+          type: array
+          items: { type: string, enum: [A, AAAA, CNAME, MX, NS, PTR, SOA, SRV, TXT, CAA, HTTPS, SVCB, ANY] }
+        inbound_ids: { type: array, items: { type: string } }
+        source_ip_cidrs: { type: array, items: { type: string } }
+    DNSRule:
+      type: object
+      required: [name, match, action]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        disabled: { type: boolean }
+        match: { $ref: '#/components/schemas/DNSRuleMatch' }
+        action: { type: string, enum: [route, reject, predefined] }
+        target: { type: string, enum: [domestic, foreign, default] }
+        rcode: { type: string, enum: [NOERROR, NXDOMAIN, REFUSED, SERVFAIL, FORMERR, NOTIMP] }
+    DNSRulePatch:
+      type: object
+      properties:
+        name: { type: string }
+        disabled: { type: boolean }
+        match: { $ref: '#/components/schemas/DNSRuleMatch' }
+        action: { type: string, enum: [route, reject, predefined] }
+        target: { type: string, enum: [domestic, foreign, default] }
+        rcode: { type: string, enum: [NOERROR, NXDOMAIN, REFUSED, SERVFAIL, FORMERR, NOTIMP] }
     SettingsMap:
       type: object
       additionalProperties: { type: string }

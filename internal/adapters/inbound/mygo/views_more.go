@@ -275,6 +275,17 @@ func (c *Controller) dnsPage(ctx *ui.Context) {
 				c.dnsSlotBlock(ctx, "default", "默认 DNS", "前两个槽位未命中时使用", c.snapshot.DNS.Default)
 			})
 			c.sectionDivider(ctx)
+			c.sectionHeader(ctx, "解析规则", fmt.Sprintf("%d 条规则 · 按显示顺序自上而下匹配", len(c.snapshot.DNS.Rules)), nil)
+			if len(c.snapshot.DNS.Rules) == 0 {
+				c.emptyState(ctx, "还没有 DNS 解析规则", "规则决定域名使用哪个解析槽位，或直接返回空结果。", func() {
+					if c.labeledAction(ctx, iconPlus, "新建规则", true).Clicked() {
+						c.openEditor(editorDNSRule, "")
+					}
+				})
+			} else {
+				c.dnsRuleTable(ctx)
+			}
+			c.sectionDivider(ctx)
 			c.sectionHeader(ctx, "最近探测", "点击页头的“测试解析”后显示真实请求结果", nil)
 			if len(c.dnsResults) == 0 {
 				ui.Row(ctx).FillWidth().Padding(10, 0).AlignItems(ui.Center).Children(func() {
@@ -338,6 +349,143 @@ func (c *Controller) dnsSlotBlock(ctx *ui.Context, slot, title, hint string, ser
 			}
 		})
 	})
+}
+
+func (c *Controller) dnsRuleTable(ctx *ui.Context) {
+	p := c.colors()
+	rules := c.snapshot.DNS.Rules
+	orderWidth, nameWidth, matchWidth, actionWidth, targetWidth, statusWidth, operationWidth := float32(72), float32(180), float32(300), float32(82), float32(140), float32(70), tableActionColumnWidth(2)
+	if c.narrow {
+		orderWidth, nameWidth, matchWidth, actionWidth, targetWidth, statusWidth, operationWidth = 56, 140, 220, 70, 100, 60, tableActionColumnWidth(2)
+	}
+	cols := []ui.TableColumn{
+		{Title: "顺序", Width: orderWidth, Fixed: true},
+		{Title: "规则", Width: nameWidth},
+		{Title: "匹配条件", MinWidth: matchWidth},
+		{Title: "动作", Width: actionWidth},
+		{Title: "目标 / 响应", Width: targetWidth},
+		{Title: "启用", Width: statusWidth},
+		{Title: "操作", Width: operationWidth, Fixed: true},
+	}
+	state := c.tableState("dns-rules")
+	ui.Table(ctx, state, cols, len(rules), func(row, col int) {
+		rule := rules[row]
+		switch col {
+		case 0:
+			ui.Row(ctx).Gap(2).Children(func() {
+				up := ui.ButtonBase(ctx).Label("上移 DNS 规则 "+rule.Name).Size(24, 24).Radius(6).Padding(0).Background(p.SurfaceAlt)
+				up.Children(func() { ui.Icon(ctx, iconChevronUp).FontSize(12).TextColor(p.TextMuted) })
+				if up.Clicked() {
+					c.moveDNSRule(rule.ID, -1)
+				}
+				down := ui.ButtonBase(ctx).Label("下移 DNS 规则 "+rule.Name).Size(24, 24).Radius(6).Padding(0).Background(p.SurfaceAlt)
+				down.Children(func() { ui.Icon(ctx, iconChevronDown).FontSize(12).TextColor(p.TextMuted) })
+				if down.Clicked() {
+					c.moveDNSRule(rule.ID, 1)
+				}
+			})
+		case 1:
+			ui.Column(ctx).Gap(2).Children(func() {
+				ui.Text(ctx, rule.Name).FontSize(12.5).FontWeight(600).SingleLine().Tooltip(rule.Name)
+				ui.Text(ctx, dnsRuleActionLabel(rule.Action)).FontSize(10.5).TextColor(p.TextMuted).SingleLine()
+			})
+		case 2:
+			text := dnsRuleMatchSummary(rule.Match)
+			ui.Text(ctx, text).FontSize(11.5).TextColor(p.TextMuted).SingleLine().Tooltip(text)
+		case 3:
+			tone, fill := p.Sky, p.SurfaceAlt
+			if rule.Action == control.DNSRuleActionReject {
+				tone, fill = p.Danger, p.DangerSoft
+			} else if rule.Action == control.DNSRuleActionPredefined {
+				tone = p.Violet
+			}
+			c.smallPill(ctx, dnsRuleActionShortLabel(rule.Action), tone, fill)
+		case 4:
+			text := dnsRuleResultLabel(rule)
+			ui.Text(ctx, text).FontSize(11.5).TextColor(p.TextMuted).SingleLine().Tooltip(text)
+		case 5:
+			enabled := !rule.Disabled
+			if ui.Switch(ctx, &enabled).Label("启用 DNS 规则 " + rule.Name).Changed() {
+				disabled := !enabled
+				c.patchDNSRule(rule.ID, control.DNSRulePatch{Disabled: &disabled})
+			}
+		case 6:
+			ui.Row(ctx).Gap(4).Children(func() {
+				if c.iconAction(ctx, iconEdit, "编辑 DNS 规则 "+rule.Name, false).Clicked() {
+					c.openEditor(editorDNSRule, rule.ID)
+				}
+				if c.iconAction(ctx, iconTrash, "删除 DNS 规则 "+rule.Name, true).Clicked() {
+					c.askDelete("dns-rule", rule.ID, rule.Name)
+				}
+			})
+		}
+	}).Grow(1).Height(c.tableHeightForRows(ctx, len(rules)))
+}
+
+func dnsRuleActionLabel(action control.DNSRuleAction) string {
+	switch action {
+	case control.DNSRuleActionRoute:
+		return "解析到槽位"
+	case control.DNSRuleActionReject:
+		return "拒绝解析"
+	case control.DNSRuleActionPredefined:
+		return "返回指定响应"
+	default:
+		return string(action)
+	}
+}
+
+func dnsRuleActionShortLabel(action control.DNSRuleAction) string {
+	switch action {
+	case control.DNSRuleActionRoute:
+		return "解析"
+	case control.DNSRuleActionReject:
+		return "拒绝"
+	case control.DNSRuleActionPredefined:
+		return "空响应"
+	default:
+		return string(action)
+	}
+}
+
+func dnsRuleResultLabel(rule control.DNSRule) string {
+	switch rule.Action {
+	case control.DNSRuleActionReject:
+		return "—"
+	case control.DNSRuleActionPredefined:
+		return valueOrDash(rule.RCode)
+	default:
+		return dnsSlotLabel(string(rule.Target))
+	}
+}
+
+func dnsRuleMatchSummary(match control.DNSRuleMatch) string {
+	parts := make([]string, 0, 7)
+	if len(match.Domains) > 0 {
+		parts = append(parts, "域名 "+strings.Join(match.Domains, ", "))
+	}
+	if len(match.DomainSuffixes) > 0 {
+		parts = append(parts, "后缀 "+strings.Join(match.DomainSuffixes, ", "))
+	}
+	if len(match.DomainKeywords) > 0 {
+		parts = append(parts, "关键字 "+strings.Join(match.DomainKeywords, ", "))
+	}
+	if len(match.RuleSets) > 0 {
+		parts = append(parts, "规则集 "+strings.Join(match.RuleSets, ", "))
+	}
+	if len(match.QueryTypes) > 0 {
+		parts = append(parts, "类型 "+strings.Join(match.QueryTypes, "/"))
+	}
+	if len(match.InboundIDs) > 0 {
+		parts = append(parts, "入口 "+strings.Join(match.InboundIDs, ", "))
+	}
+	if len(match.SourceIPCIDRs) > 0 {
+		parts = append(parts, "来源 "+strings.Join(match.SourceIPCIDRs, ", "))
+	}
+	if len(parts) == 0 {
+		return "匹配全部 DNS 查询"
+	}
+	return strings.Join(parts, " · ")
 }
 
 func (c *Controller) ruleSetsPage(ctx *ui.Context) {

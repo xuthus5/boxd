@@ -114,11 +114,15 @@ type DNSProfilePatch struct {
 	Default  *DNSServerConfig `json:"default,omitempty"`
 }
 
-// DNSAPI owns the fixed three-slot DNS profile.
+// DNSAPI owns the DNS profile and its ordered query rules.
 type DNSAPI interface {
 	Get(ctx context.Context) (DNSProfile, error)
 	Update(ctx context.Context, profile DNSProfile) (DNSProfile, error)
 	Patch(ctx context.Context, patch DNSProfilePatch) (DNSProfile, error)
+	SaveRule(ctx context.Context, rule DNSRule) (DNSRule, error)
+	PatchRule(ctx context.Context, id string, patch DNSRulePatch) (DNSRule, error)
+	DeleteRule(ctx context.Context, id string) error
+	ReplaceRules(ctx context.Context, rules []DNSRule) ([]DNSRule, error)
 	Flush(ctx context.Context) error
 	Test(ctx context.Context) ([]DNSProbeResult, error)
 	ProbeResults(ctx context.Context) ([]DNSProbeResult, error)

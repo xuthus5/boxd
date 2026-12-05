@@ -14,6 +14,15 @@ import (
 
 var stableIDPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._!-]*$`)
 
+var validDNSQueryTypes = map[string]struct{}{
+	"A": {}, "AAAA": {}, "CNAME": {}, "MX": {}, "NS": {}, "PTR": {}, "SOA": {},
+	"SRV": {}, "TXT": {}, "CAA": {}, "HTTPS": {}, "SVCB": {}, "ANY": {},
+}
+
+var validDNSRCodes = map[string]struct{}{
+	"NOERROR": {}, "FORMERR": {}, "SERVFAIL": {}, "NXDOMAIN": {}, "NOTIMP": {}, "REFUSED": {},
+}
+
 type stateValidator struct {
 	state control.DesiredState
 	diags []kernel.Diagnostic
@@ -73,6 +82,7 @@ func normalizeState(state *control.DesiredState) {
 	normalizeRuleSets(&state.RuleSets)
 	state.RemovedRuleSets = normalizeUniqueStrings(state.RemovedRuleSets)
 	ensureBuiltinRuleSets(state)
+	enableRuleSetsReferencedByDNSRules(state)
 	for index := range state.Groups {
 		group := &state.Groups[index]
 		group.ID = strings.TrimSpace(group.ID)
@@ -151,6 +161,25 @@ func ensureBuiltinRuleSets(state *control.DesiredState) bool {
 	return changed
 }
 
+func ensureDefaultDNSRules(state *control.DesiredState) bool {
+	if state.DNS.Rules != nil {
+		return false
+	}
+	rules := control.DefaultDNSRules()
+	for index := range rules {
+		switch rules[index].Target {
+		case control.DNSRouteTargetDomestic:
+			rules[index].Disabled = !state.DNS.Domestic.Enabled
+		case control.DNSRouteTargetForeign:
+			rules[index].Disabled = !state.DNS.Foreign.Enabled
+		case control.DNSRouteTargetDefault:
+			rules[index].Disabled = !state.DNS.Default.Enabled
+		}
+	}
+	state.DNS.Rules = rules
+	return true
+}
+
 func catalogRuleSetIndex(state *control.DesiredState, name string) (int, bool) {
 	for index := range state.RuleSets {
 		if state.RuleSets[index].Name == name {
@@ -215,6 +244,59 @@ func normalizeDNSProfile(profile *control.DNSProfile) {
 	normalizeDNSServer(&profile.Domestic)
 	normalizeDNSServer(&profile.Foreign)
 	normalizeDNSServer(&profile.Default)
+	if profile.Rules == nil {
+		profile.Rules = control.DefaultDNSRules()
+	}
+	for index := range profile.Rules {
+		normalizeDNSRule(&profile.Rules[index])
+	}
+}
+
+func normalizeDNSRule(rule *control.DNSRule) {
+	rule.ID = strings.TrimSpace(rule.ID)
+	rule.Name = strings.TrimSpace(rule.Name)
+	normalizeDNSRuleMatch(&rule.Match)
+	if rule.Action == "" {
+		rule.Action = control.DNSRuleActionRoute
+	}
+	rule.RCode = strings.ToUpper(strings.TrimSpace(rule.RCode))
+	if rule.Action == control.DNSRuleActionPredefined && rule.RCode == "" {
+		rule.RCode = "NOERROR"
+	}
+	if rule.Action != control.DNSRuleActionPredefined {
+		rule.RCode = ""
+	}
+}
+
+func normalizeDNSRuleMatch(match *control.DNSRuleMatch) {
+	normalizeStrings(match.Domains)
+	normalizeStrings(match.DomainSuffixes)
+	normalizeStrings(match.DomainKeywords)
+	normalizeStrings(match.RuleSets)
+	normalizeStrings(match.InboundIDs)
+	normalizeStrings(match.SourceIPCIDRs)
+	for index := range match.QueryTypes {
+		match.QueryTypes[index] = strings.ToUpper(strings.TrimSpace(match.QueryTypes[index]))
+	}
+}
+
+func enableRuleSetsReferencedByDNSRules(state *control.DesiredState) {
+	for _, rule := range state.DNS.Rules {
+		if rule.Disabled {
+			continue
+		}
+		for _, name := range rule.Match.RuleSets {
+			name = strings.TrimSpace(name)
+			if name == "" {
+				continue
+			}
+			for index := range state.RuleSets {
+				if state.RuleSets[index].Name == name && !state.RuleSets[index].Enabled {
+					state.RuleSets[index].Enabled = true
+				}
+			}
+		}
+	}
 }
 
 func normalizeDNSServer(server *control.DNSServerConfig) {
@@ -615,7 +697,7 @@ func (v *stateValidator) validateMatch(path string, match control.RouteMatch) {
 			continue
 		}
 		if !ruleSet.Enabled {
-			v.add(fmt.Sprintf("%s.rule_sets[%d]", path, index), "disabled_rule_set", fmt.Sprintf("rule set %q is disabled but is referenced by a route rule", tag), "enable the rule set or remove it from the route rule")
+			v.add(fmt.Sprintf("%s.rule_sets[%d]", path, index), "disabled_rule_set", fmt.Sprintf("rule set %q is disabled but is referenced by a rule", tag), "enable the rule set or remove it from the rule")
 		}
 	}
 	for index, network := range match.Networks {
@@ -647,6 +729,85 @@ func (v *stateValidator) validateDNS() {
 	if !v.state.DNS.Domestic.Enabled && !v.state.DNS.Foreign.Enabled && !(v.state.DNS.Default.Enabled && !v.state.DNS.Default.FollowForeign) {
 		v.add("dns", "no_dns_server", "at least one DNS slot must be enabled", "enable domestic, foreign, or default DNS")
 	}
+	v.validateDNSRules()
+}
+
+func (v *stateValidator) validateDNSRules() {
+	seen := make(map[string]int, len(v.state.DNS.Rules))
+	for index, rule := range v.state.DNS.Rules {
+		path := fmt.Sprintf("dns.rules[%d]", index)
+		if !validStableID(rule.ID) {
+			v.add(path+".id", "invalid_id", "DNS rule ID is required and may contain letters, digits, dot, underscore, and dash", "use a stable DNS rule identifier")
+		} else if previous, exists := seen[rule.ID]; exists {
+			v.add(path+".id", "duplicate_id", fmt.Sprintf("DNS rule ID %q is also used by dns.rules[%d]", rule.ID, previous), "use a unique DNS rule identifier")
+		} else {
+			seen[rule.ID] = index
+		}
+		if rule.Name == "" {
+			v.add(path+".name", "missing_name", "DNS rule name is required", "give the DNS rule a user-facing name")
+		}
+		if !dnsRuleMatchHasCondition(rule.Match) {
+			v.add(path+".match", "empty_dns_match", "DNS rule must contain at least one match condition", "add a domain, suffix, rule set, query type, inbound, or source CIDR")
+		}
+		v.validateDNSRuleMatch(path+".match", rule.Match)
+		switch rule.Action {
+		case control.DNSRuleActionRoute:
+			if rule.Target == "" {
+				v.add(path+".target", "missing_dns_target", "DNS route action requires a target slot", "select domestic, foreign, or default DNS")
+			} else {
+				v.validateDNSTarget(path+".target", rule.Target)
+			}
+		case control.DNSRuleActionReject:
+		case control.DNSRuleActionPredefined:
+			if _, ok := validDNSRCodes[rule.RCode]; !ok {
+				v.add(path+".rcode", "invalid_dns_rcode", fmt.Sprintf("unsupported DNS response code %q", rule.RCode), "use NOERROR, NXDOMAIN, REFUSED, SERVFAIL, FORMERR, or NOTIMP")
+			}
+		default:
+			v.add(path+".action", "invalid_dns_action", fmt.Sprintf("unsupported DNS action %q", rule.Action), "use route, reject, or predefined")
+		}
+	}
+}
+
+func (v *stateValidator) validateDNSRuleMatch(path string, match control.DNSRuleMatch) {
+	v.validateMatch(path, control.RouteMatch{
+		Domains:        match.Domains,
+		DomainSuffixes: match.DomainSuffixes,
+		DomainKeywords: match.DomainKeywords,
+		RuleSets:       match.RuleSets,
+		InboundIDs:     match.InboundIDs,
+		SourceIPCIDRs:  match.SourceIPCIDRs,
+	})
+	for index, queryType := range match.QueryTypes {
+		if _, ok := validDNSQueryTypes[queryType]; !ok {
+			v.add(fmt.Sprintf("%s.query_types[%d]", path, index), "invalid_dns_query_type", fmt.Sprintf("DNS query type %q is not supported", queryType), "use A, AAAA, CNAME, MX, NS, PTR, SOA, SRV, TXT, CAA, HTTPS, SVCB, or ANY")
+		}
+	}
+}
+
+func (v *stateValidator) validateDNSTarget(path string, target control.DNSRouteTarget) {
+	switch target {
+	case control.DNSRouteTargetDomestic:
+		if !v.state.DNS.Domestic.Enabled {
+			v.add(path, "disabled_dns_target", "DNS rule targets the disabled domestic slot", "enable domestic DNS or choose another target")
+		}
+	case control.DNSRouteTargetForeign:
+		if !v.state.DNS.Foreign.Enabled {
+			v.add(path, "disabled_dns_target", "DNS rule targets the disabled foreign slot", "enable foreign DNS or choose another target")
+		}
+	case control.DNSRouteTargetDefault:
+		if !v.state.DNS.Default.Enabled {
+			v.add(path, "disabled_dns_target", "DNS rule targets the disabled default slot", "enable default DNS or choose another target")
+		} else if v.state.DNS.Default.FollowForeign && !v.state.DNS.Foreign.Enabled {
+			v.add(path, "missing_foreign_dns", "DNS rule follows the default slot, which follows the disabled foreign slot", "enable foreign DNS or configure an independent default DNS")
+		}
+	default:
+		v.add(path, "invalid_dns_target", fmt.Sprintf("unsupported DNS target %q", target), "use domestic, foreign, or default")
+	}
+}
+
+func dnsRuleMatchHasCondition(match control.DNSRuleMatch) bool {
+	return len(match.Domains) > 0 || len(match.DomainSuffixes) > 0 || len(match.DomainKeywords) > 0 ||
+		len(match.RuleSets) > 0 || len(match.QueryTypes) > 0 || len(match.InboundIDs) > 0 || len(match.SourceIPCIDRs) > 0
 }
 
 func (v *stateValidator) validateDNSServer(path string, server control.DNSServerConfig, allowFollow bool) {

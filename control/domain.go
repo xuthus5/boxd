@@ -269,6 +269,57 @@ type RuleSet struct {
 	Status   RuleSetStatus `json:"status"`
 }
 
+// DNSRuleAction decides how a matching DNS query is handled.
+type DNSRuleAction string
+
+const (
+	DNSRuleActionRoute      DNSRuleAction = "route"
+	DNSRuleActionReject     DNSRuleAction = "reject"
+	DNSRuleActionPredefined DNSRuleAction = "predefined"
+)
+
+// DNSRouteTarget selects one of the three managed DNS slots as a rule target.
+type DNSRouteTarget string
+
+const (
+	DNSRouteTargetDomestic DNSRouteTarget = "domestic"
+	DNSRouteTargetForeign  DNSRouteTarget = "foreign"
+	DNSRouteTargetDefault  DNSRouteTarget = "default"
+)
+
+// DNSRuleMatch describes the query-level conditions supported by the first
+// DNS policy version. Rules are evaluated in slice order.
+type DNSRuleMatch struct {
+	Domains        []string `json:"domains,omitempty"`
+	DomainSuffixes []string `json:"domain_suffixes,omitempty"`
+	DomainKeywords []string `json:"domain_keywords,omitempty"`
+	RuleSets       []string `json:"rule_sets,omitempty"`
+	QueryTypes     []string `json:"query_types,omitempty"`
+	InboundIDs     []string `json:"inbound_ids,omitempty"`
+	SourceIPCIDRs  []string `json:"source_ip_cidrs,omitempty"`
+}
+
+// DNSRule binds a DNS match to a route, reject, or predefined response action.
+type DNSRule struct {
+	ID       string         `json:"id"`
+	Name     string         `json:"name"`
+	Disabled bool           `json:"disabled,omitempty"`
+	Match    DNSRuleMatch   `json:"match"`
+	Action   DNSRuleAction  `json:"action"`
+	Target   DNSRouteTarget `json:"target,omitempty"`
+	RCode    string         `json:"rcode,omitempty"`
+}
+
+// DNSRulePatch is a partial DNS rule update. Nil fields are unchanged.
+type DNSRulePatch struct {
+	Name     *string         `json:"name,omitempty"`
+	Disabled *bool           `json:"disabled,omitempty"`
+	Match    *DNSRuleMatch   `json:"match,omitempty"`
+	Action   *DNSRuleAction  `json:"action,omitempty"`
+	Target   *DNSRouteTarget `json:"target,omitempty"`
+	RCode    *string         `json:"rcode,omitempty"`
+}
+
 // DNSServerConfig is one of the three fixed DNS slots.
 type DNSServerConfig struct {
 	Enabled        bool        `json:"enabled"`
@@ -288,6 +339,7 @@ type DNSProfile struct {
 	Default  DNSServerConfig `json:"default"`
 	Strategy string          `json:"strategy"`
 	Cache    bool            `json:"cache"`
+	Rules    []DNSRule       `json:"rules"`
 }
 
 // DesiredState is the managed control-plane source of truth.
@@ -382,6 +434,43 @@ func DefaultDNSProfile() DNSProfile {
 		},
 		Strategy: "prefer_ipv4",
 		Cache:    true,
+		Rules:    DefaultDNSRules(),
+	}
+}
+
+// DefaultDNSRules keeps DNS decisions aligned with the built-in route policy
+// while remaining independently editable. The domestic and overseas rules
+// reference rule sets that are installed on a fresh profile.
+func DefaultDNSRules() []DNSRule {
+	return []DNSRule{
+		{
+			ID:     "dns-rule-ads",
+			Name:   "广告与追踪拦截",
+			Match:  DNSRuleMatch{RuleSets: []string{"geosite-ads"}},
+			Action: DNSRuleActionPredefined,
+			RCode:  "NOERROR",
+		},
+		{
+			ID:     "dns-rule-cn-suffix",
+			Name:   "国内域名后缀",
+			Match:  DNSRuleMatch{DomainSuffixes: []string{".cn", ".中国", ".公司", ".网络"}},
+			Action: DNSRuleActionRoute,
+			Target: DNSRouteTargetDomestic,
+		},
+		{
+			ID:     "dns-rule-cn-ruleset",
+			Name:   "国内域名规则集",
+			Match:  DNSRuleMatch{RuleSets: []string{"geosite-cn"}},
+			Action: DNSRuleActionRoute,
+			Target: DNSRouteTargetDomestic,
+		},
+		{
+			ID:     "dns-rule-overseas",
+			Name:   "海外域名代理解析",
+			Match:  DNSRuleMatch{RuleSets: []string{"geosite-gfw", "geosite-geolocation-!cn"}},
+			Action: DNSRuleActionRoute,
+			Target: DNSRouteTargetForeign,
+		},
 	}
 }
 

@@ -24,6 +24,10 @@ func (s *Server) registerDNSRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("PATCH /api/v1/dns", s.handleDNSPatch)
 	mux.HandleFunc("POST /api/v1/dns/flush", s.handleDNSFlush)
 	mux.HandleFunc("POST /api/v1/dns/test", s.handleDNSTest)
+	mux.HandleFunc("POST /api/v1/dns/rules", s.handleDNSRuleSave)
+	mux.HandleFunc("PATCH /api/v1/dns/rules/{id}", s.handleDNSRulePatch)
+	mux.HandleFunc("DELETE /api/v1/dns/rules/{id}", s.handleDNSRuleDelete)
+	mux.HandleFunc("PUT /api/v1/dns/rules", s.handleDNSRulesReplace)
 }
 
 func (s *Server) registerSettingsRoutes(mux *http.ServeMux) {
@@ -95,6 +99,63 @@ func (s *Server) handleDNSTest(w http.ResponseWriter, r *http.Request) {
 	}
 	s.logs.add("info", "dns", "DNS latency probe completed", nil)
 	writeJSON(w, http.StatusOK, s.dnsView(r, profile))
+}
+
+func (s *Server) handleDNSRuleSave(w http.ResponseWriter, r *http.Request) {
+	var rule control.DNSRule
+	if err := decodeJSON(w, r, &rule); err != nil {
+		writeError(w, r, err.(*apiError))
+		return
+	}
+	saved, err := s.app.DNS().SaveRule(r.Context(), rule)
+	if err != nil {
+		s.writeServiceError(w, r, err)
+		return
+	}
+	s.logs.add("info", "dns", "DNS rule saved", map[string]any{"id": saved.ID})
+	writeJSON(w, http.StatusOK, saved)
+}
+
+func (s *Server) handleDNSRulePatch(w http.ResponseWriter, r *http.Request) {
+	var patch control.DNSRulePatch
+	if err := decodeJSON(w, r, &patch); err != nil {
+		writeError(w, r, err.(*apiError))
+		return
+	}
+	saved, err := s.app.DNS().PatchRule(r.Context(), r.PathValue("id"), patch)
+	if err != nil {
+		s.writeServiceError(w, r, err)
+		return
+	}
+	s.logs.add("info", "dns", "DNS rule updated", map[string]any{"id": saved.ID, "disabled": saved.Disabled})
+	writeJSON(w, http.StatusOK, saved)
+}
+
+func (s *Server) handleDNSRuleDelete(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if err := s.app.DNS().DeleteRule(r.Context(), id); err != nil {
+		s.writeServiceError(w, r, err)
+		return
+	}
+	s.logs.add("info", "dns", "DNS rule deleted", map[string]any{"id": id})
+	writeJSON(w, http.StatusOK, map[string]string{"deleted": id})
+}
+
+func (s *Server) handleDNSRulesReplace(w http.ResponseWriter, r *http.Request) {
+	var request struct {
+		Rules []control.DNSRule `json:"rules"`
+	}
+	if err := decodeJSON(w, r, &request); err != nil {
+		writeError(w, r, err.(*apiError))
+		return
+	}
+	rules, err := s.app.DNS().ReplaceRules(r.Context(), request.Rules)
+	if err != nil {
+		s.writeServiceError(w, r, err)
+		return
+	}
+	s.logs.add("info", "dns", "DNS rules replaced", map[string]any{"count": len(rules)})
+	writeJSON(w, http.StatusOK, rules)
 }
 
 func (s *Server) dnsView(r *http.Request, profile control.DNSProfile) dnsProfileView {

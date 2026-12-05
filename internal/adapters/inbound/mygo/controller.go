@@ -133,6 +133,7 @@ const (
 	editorRouteRule
 	editorRouteLayer
 	editorDNS
+	editorDNSRule
 	editorRuleSet
 )
 
@@ -175,6 +176,10 @@ type editorState struct {
 
 	dnsSlot   string
 	dnsServer control.DNSServerConfig
+	dnsRule   control.DNSRule
+
+	matchQueryTypes string
+	matchInboundIDs string
 
 	format   string
 	builtin  bool
@@ -675,6 +680,27 @@ func (c *Controller) openEditor(kind editorKind, id string) {
 		default:
 			e.dnsServer = c.snapshot.DNS.Default
 		}
+	case editorDNSRule:
+		for _, rule := range c.snapshot.DNS.Rules {
+			if rule.ID != id {
+				continue
+			}
+			e.dnsRule = rule
+			e.name = rule.Name
+			e.matchDomains = strings.Join(rule.Match.Domains, "\n")
+			e.matchSuffixes = strings.Join(rule.Match.DomainSuffixes, "\n")
+			e.matchKeywords = strings.Join(rule.Match.DomainKeywords, "\n")
+			e.matchRuleSets = strings.Join(rule.Match.RuleSets, "\n")
+			e.matchSourceCIDRs = strings.Join(rule.Match.SourceIPCIDRs, "\n")
+			e.matchQueryTypes = strings.Join(rule.Match.QueryTypes, ", ")
+			e.matchInboundIDs = strings.Join(rule.Match.InboundIDs, ", ")
+			break
+		}
+		if e.dnsRule.Action == "" {
+			e.dnsRule.Action = control.DNSRuleActionRoute
+			e.dnsRule.Target = control.DNSRouteTargetDomestic
+			e.dnsRule.RCode = "NOERROR"
+		}
 	case editorRuleSet:
 		for _, ruleSet := range c.snapshot.RuleSets {
 			if ruleSet.Name != id {
@@ -716,6 +742,8 @@ func (c *Controller) confirmDelete() {
 			return app.Egress().DeleteChain(ctx, id)
 		case "rule":
 			return app.Routes().DeleteRule(ctx, id)
+		case "dns-rule":
+			return app.DNS().DeleteRule(ctx, id)
 		case "ruleset":
 			return app.RuleSets().Delete(ctx, id)
 		default:
@@ -874,6 +902,45 @@ func (c *Controller) saveEditor(ctx context.Context, app control.Application, e 
 		}
 		_, err := app.DNS().Patch(ctx, patch)
 		return err
+	case editorDNSRule:
+		rule := e.dnsRule
+		rule.Name = strings.TrimSpace(e.name)
+		if rule.Name == "" {
+			return fmt.Errorf("DNS 规则名称不能为空")
+		}
+		rule.Match = control.DNSRuleMatch{
+			Domains:        splitLines(e.matchDomains),
+			DomainSuffixes: splitLines(e.matchSuffixes),
+			DomainKeywords: splitLines(e.matchKeywords),
+			RuleSets:       splitLines(e.matchRuleSets),
+			QueryTypes:     splitCommaList(e.matchQueryTypes),
+			InboundIDs:     splitCommaList(e.matchInboundIDs),
+			SourceIPCIDRs:  splitLines(e.matchSourceCIDRs),
+		}
+		switch rule.Action {
+		case control.DNSRuleActionRoute:
+			if rule.Target == "" {
+				rule.Target = control.DNSRouteTargetDomestic
+			}
+			rule.RCode = ""
+		case control.DNSRuleActionReject:
+			rule.Target = ""
+			rule.RCode = ""
+		case control.DNSRuleActionPredefined:
+			rule.Target = ""
+			if rule.RCode == "" {
+				rule.RCode = "NOERROR"
+			}
+		}
+		if e.id == "" {
+			_, err := app.DNS().SaveRule(ctx, rule)
+			return err
+		}
+		name, disabled, match, action, target, rcode := rule.Name, rule.Disabled, rule.Match, rule.Action, rule.Target, rule.RCode
+		_, err := app.DNS().PatchRule(ctx, e.id, control.DNSRulePatch{
+			Name: &name, Disabled: &disabled, Match: &match, Action: &action, Target: &target, RCode: &rcode,
+		})
+		return err
 	case editorRuleSet:
 		if e.id == "" {
 			_, err := app.RuleSets().Save(ctx, control.RuleSetDefinition{
@@ -897,6 +964,18 @@ func (c *Controller) saveEditor(ctx context.Context, app control.Application, e 
 
 func splitLines(value string) []string {
 	raw := strings.FieldsFunc(value, func(r rune) bool { return r == '\n' || r == '\r' })
+	result := make([]string, 0, len(raw))
+	for _, item := range raw {
+		item = strings.TrimSpace(item)
+		if item != "" {
+			result = append(result, item)
+		}
+	}
+	return result
+}
+
+func splitCommaList(value string) []string {
+	raw := strings.FieldsFunc(value, func(r rune) bool { return r == ',' || r == ' ' || r == '\n' || r == '\r' })
 	result := make([]string, 0, len(raw))
 	for _, item := range raw {
 		item = strings.TrimSpace(item)

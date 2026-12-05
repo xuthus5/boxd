@@ -196,6 +196,39 @@ func TestEnsureDefaultsBackfillsOptionalRuleSets(t *testing.T) {
 	}
 }
 
+func TestEnsureDefaultsSeedsDNSRulesForLegacyProfiles(t *testing.T) {
+	ctx := context.Background()
+	store := &memstore.ConfigStore{}
+	kernelManager, err := manager.New(ctx, manager.Options{Factory: fake.NewFactory(), Store: store})
+	if err != nil {
+		t.Fatalf("manager.New() error = %v", err)
+	}
+	t.Cleanup(func() { _ = kernelManager.Close() })
+	profiles := newMemoryProfiles()
+	state := control.DefaultDesiredState()
+	state.DNS.Rules = nil
+	state.DNS.Foreign.Enabled = false
+	if err := profiles.Save(ctx, state); err != nil {
+		t.Fatalf("seed profile: %v", err)
+	}
+	service := controlplane.NewProfileService(kernelManager, profiles, staticCompiler{})
+	if _, err := service.EnsureDefaults(ctx); err != nil {
+		t.Fatalf("EnsureDefaults() error = %v", err)
+	}
+	loaded, err := profiles.Load(ctx)
+	if err != nil {
+		t.Fatalf("load profile: %v", err)
+	}
+	if len(loaded.DNS.Rules) != len(control.DefaultDNSRules()) {
+		t.Fatalf("seeded DNS rules = %d, want %d", len(loaded.DNS.Rules), len(control.DefaultDNSRules()))
+	}
+	for _, rule := range loaded.DNS.Rules {
+		if rule.Target == control.DNSRouteTargetForeign && !rule.Disabled {
+			t.Fatalf("rule %q targets a disabled DNS slot but is enabled", rule.ID)
+		}
+	}
+}
+
 func TestEnsureDefaultsKeepsPresetEnabledOnOptionalFlagDrift(t *testing.T) {
 	ctx := context.Background()
 	store := &memstore.ConfigStore{}

@@ -258,6 +258,7 @@ func TestNarrowTablesKeepRowActionsInsideViewport(t *testing.T) {
 		{page: pageNodes, action: "编辑节点 Tokyo Edge"},
 		{page: pageEgress, action: "编辑策略组 Auto Select"},
 		{page: pageRoutes, action: "编辑规则 Private domains"},
+		{page: pageDNS, action: "编辑 DNS 规则 Domestic queries"},
 		{page: pageRuleSets, action: "编辑规则集 geoip-cn"},
 		{page: pageConnections, action: "关闭连接 api.github.com:443"},
 	}
@@ -391,6 +392,11 @@ func newViewTestController(options ControllerOptions) *Controller {
 			Domestic: control.DNSServerConfig{Enabled: true, Protocol: control.DNSProtocolDoH, Address: "https://dns.example/dns-query", Detour: control.DNSDetourDirect},
 			Foreign:  control.DNSServerConfig{Enabled: true, Protocol: control.DNSProtocolDoH, Address: "https://1.1.1.1/dns-query", Detour: control.DNSDetourRouteDefault},
 			Default:  control.DNSServerConfig{Enabled: true, Protocol: control.DNSProtocolDoH, Detour: control.DNSDetourRouteDefault, FollowForeign: true},
+			Rules: []control.DNSRule{{
+				ID: "dns-rule-1", Name: "Domestic queries", Action: control.DNSRuleActionRoute,
+				Target: control.DNSRouteTargetDomestic,
+				Match:  control.DNSRuleMatch{DomainSuffixes: []string{".cn"}},
+			}},
 		},
 		RuleSets: []control.RuleSet{{
 			Name: "geoip-cn", URL: "https://rules.example/geoip-cn.srs", Format: control.RuleSetFormatBinary, Enabled: true, Builtin: true,

@@ -81,12 +81,16 @@ func (s *ProfileService) EnsureDefaults(ctx context.Context) (control.DesiredSta
 	if err != nil {
 		return control.DesiredState{}, wrapStoreError("profile.ensure_defaults", "load desired state", err)
 	}
-	if ensureBuiltinRuleSets(&state) {
+	changed := ensureBuiltinRuleSets(&state)
+	if ensureDefaultDNSRules(&state) {
+		changed = true
+	}
+	if changed {
 		if err := s.saveLocked(ctx, &state); err != nil {
 			return control.DesiredState{}, err
 		}
 	}
-	if _, readErr := s.manager.ReadConfig(ctx); errors.Is(readErr, kernel.ErrConfigNotFound) {
+	if _, readErr := s.manager.ReadConfig(ctx); errors.Is(readErr, kernel.ErrConfigNotFound) || changed {
 		if _, applyErr := s.applyLocked(ctx, state, kernel.ApplyOptions{Source: "setup"}); applyErr != nil {
 			return control.DesiredState{}, applyErr
 		}

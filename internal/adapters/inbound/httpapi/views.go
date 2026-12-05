@@ -182,6 +182,7 @@ type dnsProfileView struct {
 	Foreign  control.DNSServerConfig `json:"foreign"`
 	Default  control.DNSServerConfig `json:"default"`
 	Slots    []dnsSlotView           `json:"slots"`
+	Rules    []control.DNSRule       `json:"rules"`
 }
 
 type ruleSetView struct {
@@ -737,6 +738,7 @@ func makeDNSViewWithProbes(profile control.DNSProfile, probes []control.DNSProbe
 			makeDNSSlot("国外 DNS", "foreign", profile.Foreign, results["foreign"]),
 			makeDNSSlot("默认 DNS", "default", profile.Default, results["default"]),
 		},
+		Rules: append([]control.DNSRule(nil), profile.Rules...),
 	}
 }
 

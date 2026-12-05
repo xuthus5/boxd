@@ -32,13 +32,6 @@ const (
 	defaultURLTestInterval = 180
 )
 
-var domesticDomainSuffixes = []string{
-	".cn",
-	".中国",
-	".公司",
-	".网络",
-}
-
 // Compiler implements control.ConfigCompiler.
 type Compiler struct{}
 
@@ -340,9 +333,6 @@ func buildDNS(profile control.DNSProfile, routeDefaultTag string) (map[string]an
 		}
 		servers = append(servers, server)
 	}
-	if len(servers) == 0 {
-		return nil, "", kernel.NewError(kernel.ErrCodeInvalidConfig, "config.compile", "no DNS server is enabled")
-	}
 
 	finalTag := ""
 	if profile.Default.Enabled && !profile.Default.FollowForeign {
@@ -357,11 +347,19 @@ func buildDNS(profile control.DNSProfile, routeDefaultTag string) (map[string]an
 		"final":         finalTag,
 		"disable_cache": !profile.Cache,
 	}
-	if profile.Domestic.Enabled {
-		result["rules"] = []map[string]any{{
-			"domain_suffix": domesticDomainSuffixes,
-			"server":        dnsDomesticTag,
-		}}
+	dnsRules := make([]map[string]any, 0, len(profile.Rules))
+	for _, rule := range profile.Rules {
+		if rule.Disabled {
+			continue
+		}
+		rendered, err := dnsRule(rule, profile)
+		if err != nil {
+			return nil, "", err
+		}
+		dnsRules = append(dnsRules, rendered)
+	}
+	if len(dnsRules) > 0 {
+		result["rules"] = dnsRules
 	}
 	switch profile.Strategy {
 	case "prefer_ipv4", "prefer_ipv6":
@@ -371,6 +369,85 @@ func buildDNS(profile control.DNSProfile, routeDefaultTag string) (map[string]an
 		return nil, "", kernel.NewError(kernel.ErrCodeInvalidConfig, "config.compile", fmt.Sprintf("unsupported DNS strategy %q", profile.Strategy))
 	}
 	return result, finalTag, nil
+}
+
+func dnsRule(rule control.DNSRule, profile control.DNSProfile) (map[string]any, error) {
+	rendered := make(map[string]any, 10)
+	match := rule.Match
+	if len(match.Domains) > 0 {
+		rendered["domain"] = match.Domains
+	}
+	if len(match.DomainSuffixes) > 0 {
+		rendered["domain_suffix"] = match.DomainSuffixes
+	}
+	if len(match.DomainKeywords) > 0 {
+		rendered["domain_keyword"] = match.DomainKeywords
+	}
+	if len(match.RuleSets) > 0 {
+		rendered["rule_set"] = match.RuleSets
+	}
+	if len(match.QueryTypes) > 0 {
+		rendered["query_type"] = match.QueryTypes
+	}
+	if len(match.InboundIDs) > 0 {
+		tags := make([]string, 0, len(match.InboundIDs))
+		for _, id := range match.InboundIDs {
+			tags = append(tags, control.InboundTag(id))
+		}
+		rendered["inbound"] = tags
+	}
+	if len(match.SourceIPCIDRs) > 0 {
+		rendered["source_ip_cidr"] = match.SourceIPCIDRs
+	}
+	switch rule.Action {
+	case control.DNSRuleActionRoute:
+		tag, err := dnsTargetTag(profile, rule.Target)
+		if err != nil {
+			return nil, err
+		}
+		rendered["action"] = "route"
+		rendered["server"] = tag
+	case control.DNSRuleActionReject:
+		rendered["action"] = "reject"
+	case control.DNSRuleActionPredefined:
+		rcode := rule.RCode
+		if rcode == "" {
+			rcode = "NOERROR"
+		}
+		rendered["action"] = "predefined"
+		rendered["rcode"] = rcode
+	default:
+		return nil, kernel.NewError(kernel.ErrCodeInvalidConfig, "config.compile", fmt.Sprintf("DNS rule %q has unsupported action %q", rule.ID, rule.Action))
+	}
+	return rendered, nil
+}
+
+func dnsTargetTag(profile control.DNSProfile, target control.DNSRouteTarget) (string, error) {
+	switch target {
+	case control.DNSRouteTargetDomestic:
+		if !profile.Domestic.Enabled {
+			return "", kernel.NewError(kernel.ErrCodeInvalidConfig, "config.compile", "DNS rule targets the disabled domestic slot")
+		}
+		return dnsDomesticTag, nil
+	case control.DNSRouteTargetForeign:
+		if !profile.Foreign.Enabled {
+			return "", kernel.NewError(kernel.ErrCodeInvalidConfig, "config.compile", "DNS rule targets the disabled foreign slot")
+		}
+		return dnsForeignTag, nil
+	case control.DNSRouteTargetDefault:
+		if !profile.Default.Enabled {
+			return "", kernel.NewError(kernel.ErrCodeInvalidConfig, "config.compile", "DNS rule targets the disabled default slot")
+		}
+		if profile.Default.FollowForeign {
+			if !profile.Foreign.Enabled {
+				return "", kernel.NewError(kernel.ErrCodeInvalidConfig, "config.compile", "DNS rule targets a default slot that follows the disabled foreign slot")
+			}
+			return dnsForeignTag, nil
+		}
+		return dnsDefaultTag, nil
+	default:
+		return "", kernel.NewError(kernel.ErrCodeInvalidConfig, "config.compile", fmt.Sprintf("unsupported DNS target %q", target))
+	}
 }
 
 func dnsServer(slot, tag string, server control.DNSServerConfig, routeDefaultTag string) (map[string]any, error) {
@@ -500,6 +577,13 @@ func buildRoute(state control.DesiredState) (map[string]any, error) {
 		"auto_detect_interface": true,
 	}
 	rules := []map[string]any{{"action": "sniff"}}
+	ruleSets, err := buildRuleSets(state)
+	if err != nil {
+		return nil, err
+	}
+	if len(ruleSets) > 0 {
+		result["rule_set"] = ruleSets
+	}
 	if state.Routes.Mode != control.RouteModeRules {
 		result["rules"] = rules
 		return result, nil
@@ -564,13 +648,6 @@ func buildRoute(state control.DesiredState) (map[string]any, error) {
 		result["find_process"] = true
 	}
 
-	ruleSets, err := buildRuleSets(state)
-	if err != nil {
-		return nil, err
-	}
-	if len(ruleSets) > 0 {
-		result["rule_set"] = ruleSets
-	}
 	return result, nil
 }
 
@@ -667,6 +744,14 @@ func buildRuleSets(state control.DesiredState) ([]map[string]any, error) {
 		}
 	}
 	for _, rule := range state.Routes.Rules {
+		if rule.Disabled {
+			continue
+		}
+		for _, tag := range rule.Match.RuleSets {
+			needed[tag] = struct{}{}
+		}
+	}
+	for _, rule := range state.DNS.Rules {
 		if rule.Disabled {
 			continue
 		}

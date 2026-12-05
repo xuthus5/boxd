@@ -36,13 +36,13 @@ func (c *Controller) editorDialog(ctx *ui.Context) {
 					c.editorOpen = false
 				}
 			})
-			if c.editor.kind == editorGroup || c.editor.kind == editorChain || c.editor.kind == editorRouteLayer {
+			if c.editor.kind == editorGroup || c.editor.kind == editorChain || c.editor.kind == editorRouteLayer || c.editor.kind == editorDNSRule {
 				_, height := ctx.Size()
 				limit := float32(520)
 				if c.editor.kind == editorChain {
 					limit = 420
 				}
-				if c.editor.kind == editorRouteLayer {
+				if c.editor.kind == editorRouteLayer || c.editor.kind == editorDNSRule {
 					limit = 560
 				}
 				bodyHeight := min(limit, max(float32(300), height-300))
@@ -72,6 +72,8 @@ func editorWidth(kind editorKind) float32 {
 	case editorRouteRule:
 		return 700
 	case editorRouteLayer:
+		return 760
+	case editorDNSRule:
 		return 760
 	case editorImportLinks:
 		return 600
@@ -110,6 +112,8 @@ func editorTitle(e editorState) string {
 		return "编辑策略层 " + e.name
 	case editorDNS:
 		return "编辑 " + dnsSlotLabel(e.dnsSlot)
+	case editorDNSRule:
+		return action + " DNS 规则"
 	case editorRuleSet:
 		if e.builtin {
 			return "编辑内置规则集"
@@ -140,6 +144,8 @@ func editorHint(kind editorKind) string {
 		return "策略层按固定优先级求值；可直接修改动作、出口与完整匹配条件"
 	case editorDNS:
 		return "地址、协议与出口组合会直接编译为内核 DNS 配置"
+	case editorDNSRule:
+		return "DNS 规则只决定域名如何解析；连接走向仍由路由策略决定"
 	case editorRuleSet:
 		return "内置规则集只能修改启用状态，不能删除或替换来源"
 	default:
@@ -384,6 +390,8 @@ func (c *Controller) editorFields(ctx *ui.Context) {
 				})
 			}
 		})
+	case editorDNSRule:
+		c.dnsRuleEditorFields(ctx)
 	case editorRuleSet:
 		ui.Field(ctx, "名称", func() {
 			input := ui.TextInput(ctx, &e.name).Label("名称")
@@ -421,6 +429,93 @@ func (c *Controller) editorFields(ctx *ui.Context) {
 			})
 		})
 	}
+}
+
+func (c *Controller) dnsRuleEditorFields(ctx *ui.Context) {
+	e := &c.editor
+	p := c.colors()
+	ui.Row(ctx).FillWidth().Gap(12).Children(func() {
+		ui.Column(ctx).Grow(1).Basis(0).Children(func() {
+			ui.Field(ctx, "规则名称", func() { ui.TextInput(ctx, &e.name).AutoFocus().Label("规则名称") })
+		})
+		ui.Column(ctx).Width(180).Children(func() {
+			ui.Field(ctx, "动作", func() {
+				labels := []string{"解析到槽位", "拒绝解析", "返回指定响应"}
+				values := []string{string(control.DNSRuleActionRoute), string(control.DNSRuleActionReject), string(control.DNSRuleActionPredefined)}
+				current := dnsRuleActionLabel(e.dnsRule.Action)
+				selector := ui.Select(ctx, &current, labels).Label("动作")
+				if selector.Changed() {
+					e.dnsRule.Action = control.DNSRuleAction(optionValueByLabel(labels, values, current))
+				}
+			})
+		})
+	})
+	ui.Row(ctx).FillWidth().Gap(12).AlignItems(ui.End).Children(func() {
+		ui.Column(ctx).Grow(1).Basis(0).Children(func() {
+			ui.Field(ctx, "目标槽位", func() {
+				labels := []string{"国内 DNS", "国外 DNS", "默认 DNS"}
+				values := []string{string(control.DNSRouteTargetDomestic), string(control.DNSRouteTargetForeign), string(control.DNSRouteTargetDefault)}
+				current := dnsSlotLabel(string(e.dnsRule.Target))
+				selector := ui.Select(ctx, &current, labels).Label("目标槽位")
+				selector.Disabled(e.dnsRule.Action != control.DNSRuleActionRoute)
+				if selector.Changed() {
+					e.dnsRule.Target = control.DNSRouteTarget(optionValueByLabel(labels, values, current))
+				}
+			})
+		})
+		ui.Column(ctx).Grow(1).Basis(0).Children(func() {
+			ui.Field(ctx, "响应码", func() {
+				values := []string{"NOERROR", "NXDOMAIN", "REFUSED", "SERVFAIL", "FORMERR", "NOTIMP"}
+				current := e.dnsRule.RCode
+				if current == "" {
+					current = "NOERROR"
+				}
+				selector := ui.Select(ctx, &current, values).Label("响应码")
+				selector.Disabled(e.dnsRule.Action != control.DNSRuleActionPredefined)
+				if selector.Changed() {
+					e.dnsRule.RCode = current
+				}
+			})
+		})
+		ui.Column(ctx).Gap(7).Padding(0, 0, 3, 0).Children(func() {
+			ui.Text(ctx, "停用规则").FontSize(10.5).TextColor(p.TextMuted)
+			ui.Switch(ctx, &e.dnsRule.Disabled).Label("停用规则")
+		})
+	})
+	ui.Text(ctx, "至少填写一项匹配条件；规则集必须已安装，保存时会自动启用。").
+		FontSize(10.5).TextColor(p.TextFaint).Padding(0, 0, 4, 0)
+	ui.Row(ctx).FillWidth().Gap(12).Children(func() {
+		ui.Column(ctx).Grow(1).Basis(0).Children(func() {
+			ui.Field(ctx, "域名（每行一个）", func() { ui.TextArea(ctx, &e.matchDomains).Height(80).Font("monospace").Label("域名") })
+		})
+		ui.Column(ctx).Grow(1).Basis(0).Children(func() {
+			ui.Field(ctx, "域名后缀（每行一个）", func() { ui.TextArea(ctx, &e.matchSuffixes).Height(80).Font("monospace").Label("域名后缀") })
+		})
+	})
+	ui.Row(ctx).FillWidth().Gap(12).Children(func() {
+		ui.Column(ctx).Grow(1).Basis(0).Children(func() {
+			ui.Field(ctx, "域名关键字（每行一个）", func() { ui.TextArea(ctx, &e.matchKeywords).Height(72).Font("monospace").Label("域名关键字") })
+		})
+		ui.Column(ctx).Grow(1).Basis(0).Children(func() {
+			ui.Field(ctx, "规则集（每行一个）", func() { ui.TextArea(ctx, &e.matchRuleSets).Height(72).Font("monospace").Label("规则集") })
+		})
+	})
+	ui.Row(ctx).FillWidth().Gap(12).Children(func() {
+		ui.Column(ctx).Grow(1).Basis(0).Children(func() {
+			ui.Field(ctx, "查询类型（逗号分隔）", func() { ui.TextInput(ctx, &e.matchQueryTypes).Placeholder("A, AAAA").Label("查询类型") })
+		})
+		ui.Column(ctx).Grow(1).Basis(0).Children(func() {
+			ui.Field(ctx, "来源 IP CIDR（每行一个）", func() { ui.TextArea(ctx, &e.matchSourceCIDRs).Height(64).Font("monospace").Label("来源 IP CIDR") })
+		})
+	})
+	ui.Field(ctx, "入口 ID（逗号分隔）", func() {
+		ui.TextInput(ctx, &e.matchInboundIDs).Placeholder("mixed, tun").Label("入口 ID")
+	})
+	inboundIDs := make([]string, 0, len(c.snapshot.Inbounds))
+	for _, inbound := range c.snapshot.Inbounds {
+		inboundIDs = append(inboundIDs, inbound.ID)
+	}
+	ui.Text(ctx, "可用入口："+valueOrDash(strings.Join(inboundIDs, ", "))).FontSize(10).TextColor(p.TextFaint)
 }
 
 func (c *Controller) routeLayerEditorFields(ctx *ui.Context) {

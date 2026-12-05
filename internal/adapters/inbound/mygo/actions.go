@@ -200,6 +200,36 @@ func (c *Controller) moveRule(id string, delta int) {
 	})
 }
 
+func (c *Controller) patchDNSRule(id string, patch control.DNSRulePatch) {
+	c.run("更新 DNS 规则", func(ctx context.Context, app control.Application) error {
+		_, err := app.DNS().PatchRule(ctx, id, patch)
+		return err
+	})
+}
+
+func (c *Controller) moveDNSRule(id string, delta int) {
+	if c.runtime == nil || c.busy {
+		return
+	}
+	rules := append([]control.DNSRule(nil), c.snapshot.DNS.Rules...)
+	index := -1
+	for i := range rules {
+		if rules[i].ID == id {
+			index = i
+			break
+		}
+	}
+	to := index + delta
+	if index < 0 || to < 0 || to >= len(rules) {
+		return
+	}
+	rules[index], rules[to] = rules[to], rules[index]
+	c.run("调整 DNS 规则顺序", func(ctx context.Context, app control.Application) error {
+		_, err := app.DNS().ReplaceRules(ctx, rules)
+		return err
+	})
+}
+
 func (c *Controller) saveSettings() {
 	maxAttempts, err := strconv.Atoi(strings.TrimSpace(c.settingsDraft[control.SettingSubscriptionMaxAttempts]))
 	if err != nil || maxAttempts < 1 || maxAttempts > 10 {

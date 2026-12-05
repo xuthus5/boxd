@@ -658,6 +658,11 @@ func (s *DNSService) Get(ctx context.Context) (control.DNSProfile, error) {
 
 func (s *DNSService) Update(ctx context.Context, profile control.DNSProfile) (control.DNSProfile, error) {
 	state, err := s.profile.update(ctx, "dns.update", func(state *control.DesiredState) error {
+		// A profile replacement that omits rules keeps the independently managed
+		// rule list; clearing it requires ReplaceRules with an explicit empty set.
+		if profile.Rules == nil {
+			profile.Rules = state.DNS.Rules
+		}
 		state.DNS = profile
 		return nil
 	})
@@ -697,6 +702,115 @@ func (s *DNSService) Patch(ctx context.Context, patch control.DNSProfilePatch) (
 	s.probes = make(map[string]control.DNSProbeResult)
 	s.mu.Unlock()
 	return state.DNS, nil
+}
+
+func (s *DNSService) SaveRule(ctx context.Context, rule control.DNSRule) (control.DNSRule, error) {
+	if rule.ID == "" {
+		id, err := s.profile.nextID("dns-rule")
+		if err != nil {
+			return control.DNSRule{}, kernel.WrapError(kernel.ErrCodeInternal, "dns.save_rule", "generate DNS rule ID", err)
+		}
+		rule.ID = id
+	}
+	normalizeDNSRule(&rule)
+	state, err := s.profile.update(ctx, "dns.save_rule", func(state *control.DesiredState) error {
+		for index := range state.DNS.Rules {
+			if state.DNS.Rules[index].ID == rule.ID {
+				state.DNS.Rules[index] = rule
+				enableRuleSetsReferencedByDNSRules(state)
+				return nil
+			}
+		}
+		state.DNS.Rules = append(state.DNS.Rules, rule)
+		enableRuleSetsReferencedByDNSRules(state)
+		return nil
+	})
+	if err != nil {
+		return control.DNSRule{}, err
+	}
+	for _, saved := range state.DNS.Rules {
+		if saved.ID == rule.ID {
+			return saved, nil
+		}
+	}
+	return control.DNSRule{}, notFound("DNS rule", rule.ID)
+}
+
+func (s *DNSService) PatchRule(ctx context.Context, id string, patch control.DNSRulePatch) (control.DNSRule, error) {
+	var saved control.DNSRule
+	_, err := s.profile.update(ctx, "dns.patch_rule", func(state *control.DesiredState) error {
+		for index := range state.DNS.Rules {
+			rule := &state.DNS.Rules[index]
+			if rule.ID != id {
+				continue
+			}
+			if patch.Name != nil {
+				rule.Name = *patch.Name
+			}
+			if patch.Disabled != nil {
+				rule.Disabled = *patch.Disabled
+			}
+			if patch.Match != nil {
+				rule.Match = *patch.Match
+			}
+			if patch.Action != nil {
+				rule.Action = *patch.Action
+			}
+			if patch.Target != nil {
+				rule.Target = *patch.Target
+			}
+			if patch.RCode != nil {
+				rule.RCode = *patch.RCode
+			}
+			normalizeDNSRule(rule)
+			enableRuleSetsReferencedByDNSRules(state)
+			saved = *rule
+			return nil
+		}
+		return notFound("DNS rule", id)
+	})
+	if err != nil {
+		return control.DNSRule{}, err
+	}
+	return saved, nil
+}
+
+func (s *DNSService) DeleteRule(ctx context.Context, id string) error {
+	_, err := s.profile.update(ctx, "dns.delete_rule", func(state *control.DesiredState) error {
+		for index := range state.DNS.Rules {
+			if state.DNS.Rules[index].ID != id {
+				continue
+			}
+			state.DNS.Rules = append(state.DNS.Rules[:index], state.DNS.Rules[index+1:]...)
+			return nil
+		}
+		return notFound("DNS rule", id)
+	})
+	return err
+}
+
+func (s *DNSService) ReplaceRules(ctx context.Context, rules []control.DNSRule) ([]control.DNSRule, error) {
+	for index := range rules {
+		normalizeDNSRule(&rules[index])
+		if rules[index].ID != "" {
+			continue
+		}
+		id, err := s.profile.nextID("dns-rule")
+		if err != nil {
+			return nil, kernel.WrapError(kernel.ErrCodeInternal, "dns.replace_rules", "generate DNS rule ID", err)
+		}
+		rules[index].ID = id
+	}
+	state, err := s.profile.update(ctx, "dns.replace_rules", func(state *control.DesiredState) error {
+		state.DNS.Rules = make([]control.DNSRule, len(rules))
+		copy(state.DNS.Rules, rules)
+		enableRuleSetsReferencedByDNSRules(state)
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return append([]control.DNSRule(nil), state.DNS.Rules...), nil
 }
 
 func (s *DNSService) Flush(ctx context.Context) error {

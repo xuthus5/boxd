@@ -200,8 +200,11 @@ func (c *Controller) pageHeaderActions(ctx *ui.Context) {
 		if c.labeledAction(ctx, iconRefresh, "刷新缓存", false).Clicked() {
 			c.flushDNS()
 		}
-		if c.labeledAction(ctx, iconPlay, "测试解析", true).Clicked() {
+		if c.labeledAction(ctx, iconPlay, "测试解析", false).Clicked() {
 			c.testDNS()
+		}
+		if c.labeledAction(ctx, iconPlus, "添加规则", true).Clicked() {
+			c.openEditor(editorDNSRule, "")
 		}
 	case pageRuleSets:
 		if c.labeledAction(ctx, iconRefresh, "刷新全部", false).Clicked() {
