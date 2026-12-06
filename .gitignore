@@ -17,3 +17,4 @@
 *.sqlite-wal
 *.sqlite3
 .DS_Store
+/cmd/boxd-desktop/rsrc_*

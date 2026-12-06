@@ -53,6 +53,8 @@ not approved until every required item is complete.
 ## 4. Deployment verification
 
 - Verify the binary starts from a clean directory.
+- Verify the Windows installer creates desktop and Start menu shortcuts with the
+  BOXD icon, and that Apps & features shows the same embedded icon.
 - Verify the systemd package installs, starts, restarts, and uninstalls.
 - Verify the uninstall default preserves data and `--purge` is explicit.
 - Verify the container health check, volume persistence, and TUN guidance.

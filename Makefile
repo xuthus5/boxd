@@ -14,20 +14,26 @@ DESKTOP_BIN := bin/boxd-desktop$(GOEXE)
 DESKTOP_DATA_DIR ?= ./tmp-desktop-data
 DESKTOP_ARGS ?=
 DESKTOP_PLATFORM_LDFLAGS := $(if $(filter windows,$(shell go env GOOS)),-H=windowsgui)
+WINRES_ICON := resources/icon.png
+WINRES_SYSO := cmd/boxd-desktop/rsrc_windows_amd64.syso
+WINRES_ICO := cmd/boxd-desktop/rsrc_windows_amd64.ico
 
-.PHONY: build build-desktop build-desktop-all run-desktop test race vet fmt fmt-check engine-version ci
+.PHONY: build build-desktop build-desktop-all run-desktop test race vet fmt fmt-check engine-version winres ci
 
 build:
 	go build -trimpath -tags "$(BUILD_TAGS)" -ldflags "$(LDFLAGS)" -o bin/boxd$(GOEXE) ./cmd/boxd
 
-build-desktop:
+winres:
+	go run ./cmd/boxd-winres -icon $(WINRES_ICON) -ico $(WINRES_ICO) -arch amd64 -version "$(VERSION)" -out $(WINRES_SYSO)
+
+build-desktop: winres
 	go build -trimpath -tags "$(BUILD_TAGS)" -ldflags "$(LDFLAGS) $(DESKTOP_PLATFORM_LDFLAGS)" -o $(DESKTOP_BIN) ./cmd/boxd-desktop
 
 run-desktop: build-desktop
 	@echo "starting $(DESKTOP_BIN) ($(shell go env GOOS)/$(shell go env GOARCH))"
 	@$(DESKTOP_BIN) -data-dir "$(DESKTOP_DATA_DIR)" $(DESKTOP_ARGS)
 
-build-desktop-all:
+build-desktop-all: winres
 	@mkdir -p dist/desktop
 	@set -eu; \
 	for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64; do \

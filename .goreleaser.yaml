@@ -5,6 +5,7 @@ project_name: boxd
 before:
   hooks:
     - go mod download
+    - go run ./cmd/boxd-winres -icon resources/icon.png -ico cmd/boxd-desktop/rsrc_windows_amd64.ico -arch amd64 -version "{{ .Version }}" -out cmd/boxd-desktop/rsrc_windows_amd64.syso
 
 builds:
   - id: boxd

@@ -21,7 +21,7 @@ open the Web management port and does not require the Web administrator login.
 | --- | --- | --- |
 | Linux | `amd64`, `arm64` | `amd64` real-window validation under Xvfb; both targets are published as raw binaries and deb/rpm packages |
 | macOS | `amd64`, `arm64` | Built and published in CI; signing and notarization require a macOS release host |
-| Windows | `amd64` | Raw binary, portable ZIP, and NSIS per-user installer; GUI subsystem is verified to avoid a console window |
+| Windows | `amd64` | Raw binary, portable ZIP, and NSIS per-user installer; GUI subsystem, embedded application icon, and shortcut icons are verified |
 
 Linux TUN use still requires `/dev/net/tun` and `CAP_NET_ADMIN`. The desktop
 shell itself, subscription management, node editing, routing, DNS, rule sets,

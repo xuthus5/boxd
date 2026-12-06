@@ -41,17 +41,19 @@ UninstallIcon "${APP_ICON}"
 Section "BOXD" SecMain
   SetOutPath "$INSTDIR"
   File /oname=boxd-desktop.exe "${APP_EXE}"
+  File /oname=boxd-desktop.ico "${APP_ICON}"
 
   CreateDirectory "$SMPROGRAMS\BOXD"
-  CreateShortCut "$SMPROGRAMS\BOXD\BOXD.lnk" "$INSTDIR\boxd-desktop.exe"
-  CreateShortCut "$DESKTOP\BOXD.lnk" "$INSTDIR\boxd-desktop.exe"
+  CreateShortCut "$SMPROGRAMS\BOXD\BOXD.lnk" "$INSTDIR\boxd-desktop.exe" "" "$INSTDIR\boxd-desktop.ico" 0
+  CreateShortCut "$DESKTOP\BOXD.lnk" "$INSTDIR\boxd-desktop.exe" "" "$INSTDIR\boxd-desktop.ico" 0
+  System::Call "shell32::SHChangeNotify(i 0x08000000, i 0, i 0, i 0)"
 
   WriteUninstaller "$INSTDIR\uninstall.exe"
   WriteRegStr HKCU "${APP_REGKEY}" "DisplayName" "${APP_NAME}"
   WriteRegStr HKCU "${APP_REGKEY}" "DisplayVersion" "${APP_VERSION}"
   WriteRegStr HKCU "${APP_REGKEY}" "Publisher" "${APP_PUBLISHER}"
   WriteRegStr HKCU "${APP_REGKEY}" "InstallLocation" "$INSTDIR"
-  WriteRegStr HKCU "${APP_REGKEY}" "DisplayIcon" "$INSTDIR\boxd-desktop.exe"
+  WriteRegStr HKCU "${APP_REGKEY}" "DisplayIcon" "$INSTDIR\boxd-desktop.ico,0"
   WriteRegStr HKCU "${APP_REGKEY}" "UninstallString" '"$INSTDIR\uninstall.exe"'
   WriteRegStr HKCU "${APP_REGKEY}" "QuietUninstallString" '"$INSTDIR\uninstall.exe" /S'
   WriteRegDWORD HKCU "${APP_REGKEY}" "NoModify" 1
@@ -67,7 +69,9 @@ Section "Uninstall"
   RMDir "$SMPROGRAMS\BOXD"
   Delete "$DESKTOP\BOXD.lnk"
   Delete "$INSTDIR\boxd-desktop.exe"
+  Delete "$INSTDIR\boxd-desktop.ico"
   Delete "$INSTDIR\uninstall.exe"
+  System::Call "shell32::SHChangeNotify(i 0x08000000, i 0, i 0, i 0)"
   RMDir "$INSTDIR"
   DeleteRegKey HKCU "${APP_REGKEY}"
   DetailPrint "User data in $APPDATA\boxd-desktop was preserved."

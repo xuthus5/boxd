@@ -14,7 +14,7 @@ if [[ "${exe}" != /* && ! "${exe}" =~ ^[A-Za-z]:[\\/] ]]; then
   exe="${root}/${exe}"
 fi
 script="${root}/packaging/windows/boxd-desktop.nsi"
-icon="${root}/resources/icon.ico"
+icon="${root}/cmd/boxd-desktop/rsrc_windows_amd64.ico"
 out_dir="${root}/dist/nsis"
 out="${out_dir}/boxd-desktop-windows-${arch}-setup.exe"
 

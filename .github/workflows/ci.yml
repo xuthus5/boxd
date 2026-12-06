@@ -168,6 +168,7 @@ jobs:
           unzip -l dist/boxd-desktop-windows-amd64-portable.zip | grep -q 'boxd-desktop.exe'
           dpkg-deb --info dist/boxd-desktop-linux-amd64.deb >/dev/null
           rpm -qip dist/boxd-desktop-linux-amd64.rpm >/dev/null
+          go run ./cmd/boxd-winres -verify dist/boxd-desktop-windows_windows_amd64_v1/boxd-desktop.exe
           python3 - <<'PY'
           import pathlib
           import struct
