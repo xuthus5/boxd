@@ -59,9 +59,11 @@ var navigation = []navItem{
 	{pageAbout, "关于", "关于 BOXD", "about", "产品版本、开源仓库与更新信息"},
 }
 
+// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
 type Controller struct {
 	loader  Loader
 	window  *mygo.Window
+	uiCtx   *ui.Context
 	options ControllerOptions
 
 	runtime  *Runtime
@@ -71,6 +73,9 @@ type Controller struct {
 	update   updateStatus
 
 	page          string
+	revision      *ui.Signal[int]
+	editorOpenSig *ui.Signal[bool]
+	deleteOpenSig *ui.Signal[bool]
 	loading       bool
 	busy          bool
 	refreshing    bool
@@ -97,7 +102,6 @@ type Controller struct {
 	terminalFamily control.TerminalFamily
 
 	settingsDraft map[string]string
-	lists         map[string]*ui.ListState
 	dnsResults    []control.DNSProbeResult
 
 	ctx    context.Context
@@ -209,12 +213,14 @@ func NewController(loader Loader, options ControllerOptions) *Controller {
 		project:        project,
 		update:         updateStatus{state: updateIdle},
 		page:           pageOverview,
+		revision:       ui.NewSignal(0),
+		editorOpenSig:  ui.NewSignal(false),
+		deleteOpenSig:  ui.NewSignal(false),
 		nodeTests:      make(map[string]string),
 		nodeTestKind:   control.NodeTestKindURL,
 		nodeTestURL:    "https://www.gstatic.com/generate_204",
 		terminalFamily: control.TerminalFamilyIPv4,
 		settingsDraft:  make(map[string]string),
-		lists:          make(map[string]*ui.ListState),
 		ctx:            ctx,
 		cancel:         cancel,
 		dark:           options.Dark,
@@ -224,6 +230,9 @@ func NewController(loader Loader, options ControllerOptions) *Controller {
 }
 
 func (c *Controller) invalidate() {
+	if c.revision != nil {
+		c.revision.Set(c.revision.Peek() + 1)
+	}
 	if c.window != nil && !c.window.IsDestroyed() {
 		c.window.Invalidate()
 	}
@@ -250,7 +259,7 @@ func (c *Controller) completeUpdate(release updatecheck.Release, err error) {
 		c.update.state = updateFailed
 		c.update.err = err.Error()
 	}
-	c.invalidate()
+	c.runOnUI(c.invalidate)
 }
 
 func (c *Controller) checkForUpdates() {
@@ -264,13 +273,23 @@ func (c *Controller) checkForUpdates() {
 		ctx, cancel := context.WithTimeout(c.ctx, 15*time.Second)
 		defer cancel()
 		release, err := checker.LatestRelease(ctx)
-		finish := func() { c.completeUpdate(release, err) }
-		if c.window != nil && !c.window.IsDestroyed() {
-			c.window.Update(finish)
-			return
-		}
-		finish()
+		c.runOnUI(func() { c.completeUpdate(release, err) })
 	}()
+}
+
+// runOnUI runs fn on the UI thread. Handlers and tests already run there;
+// background goroutines post through the window or, without one, the
+// context captured by the view.
+func (c *Controller) runOnUI(fn func()) {
+	if c.window != nil && !c.window.IsDestroyed() {
+		c.window.Update(fn)
+		return
+	}
+	if c.uiCtx != nil {
+		c.uiCtx.Post(fn)
+		return
+	}
+	fn()
 }
 
 func (c *Controller) Attach(window *mygo.Window) {
@@ -306,9 +325,7 @@ func (c *Controller) Boot() {
 func (c *Controller) setLoadingError(err error) {
 	c.loading = false
 	c.setStickyNotice(err.Error(), true)
-	if c.window != nil {
-		c.window.Invalidate()
-	}
+	c.invalidate()
 }
 
 func (c *Controller) watch() {
@@ -350,9 +367,7 @@ func (c *Controller) Close() {
 func (c *Controller) show(page string) {
 	c.page = page
 	c.clearNotice()
-	if c.window != nil {
-		c.window.Invalidate()
-	}
+	c.invalidate()
 }
 
 func (c *Controller) refresh(showLoading bool) {
@@ -366,7 +381,7 @@ func (c *Controller) refresh(showLoading bool) {
 	if showLoading && len(c.snapshot.Subscriptions) == 0 {
 		c.loading = true
 	}
-	c.window.Invalidate()
+	c.invalidate()
 	app := c.runtime.Control
 	go func() {
 		ctx, cancel := context.WithTimeout(c.ctx, 20*time.Second)
@@ -413,7 +428,7 @@ func (c *Controller) run(label string, fn func(context.Context, control.Applicat
 	}
 	c.busy = true
 	c.setNotice(label+"中…", false)
-	c.window.Invalidate()
+	c.invalidate()
 	app := c.runtime.Control
 	go func() {
 		ctx, cancel := context.WithTimeout(c.ctx, 45*time.Second)
@@ -464,6 +479,7 @@ func (c *Controller) clearNotice() {
 	c.notice = ""
 	c.noticeErr = false
 	c.noticeUntil = time.Time{}
+	c.invalidate()
 }
 
 func (c *Controller) expireNotice() {
@@ -480,9 +496,7 @@ func (c *Controller) toggleTheme() {
 			c.setNotice("主题偏好保存失败："+err.Error(), true)
 		}
 	}
-	if c.window != nil {
-		c.window.Invalidate()
-	}
+	c.invalidate()
 }
 
 func (c *Controller) CloseBehavior() string {
@@ -500,9 +514,7 @@ func (c *Controller) setCloseBehavior(behavior string) {
 			c.setNotice("关闭行为偏好保存失败："+err.Error(), true)
 		}
 	}
-	if c.window != nil {
-		c.window.Invalidate()
-	}
+	c.invalidate()
 }
 
 func (c *Controller) LaunchAtLogin() bool {
@@ -521,9 +533,7 @@ func (c *Controller) setLaunchAtLogin(enabled bool) {
 			c.setNotice("开机自启动设置失败："+err.Error(), true)
 		}
 	}
-	if c.window != nil {
-		c.window.Invalidate()
-	}
+	c.invalidate()
 }
 
 func (c *Controller) setNarrow(narrow bool) {
@@ -713,11 +723,15 @@ func (c *Controller) openEditor(kind editorKind, id string) {
 	}
 	c.editor = e
 	c.editorOpen = true
+	c.editorOpenSig.Set(true)
+	c.invalidate()
 }
 
 func (c *Controller) askDelete(kind, id, name string) {
 	c.deleteKind, c.deleteID, c.deleteName = kind, id, name
 	c.deleteOpen = true
+	c.deleteOpenSig.Set(true)
+	c.invalidate()
 }
 
 func (c *Controller) application() control.Application {
@@ -730,6 +744,7 @@ func (c *Controller) application() control.Application {
 func (c *Controller) confirmDelete() {
 	kind, id := c.deleteKind, c.deleteID
 	c.deleteOpen = false
+	c.deleteOpenSig.Set(false)
 	c.run("删除", func(ctx context.Context, app control.Application) error {
 		switch kind {
 		case "subscription":

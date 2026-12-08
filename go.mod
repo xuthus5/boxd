@@ -3,7 +3,7 @@ module github.com/xuthus5/boxd
 go 1.27.4
 
 require (
-	github.com/egoist/mygo v0.10.0
+	github.com/egoist/mygo v1.0.0-beta.6
 	github.com/gofrs/flock v0.13.2
 	github.com/gofrs/uuid/v5 v5.5.1
 	github.com/sagernet/sing v0.9.7-0.20261023115459-5dc452e537bf

@@ -7,20 +7,22 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/xuthus5/boxd/control"
 	"github.com/xuthus5/boxd/internal/connectionview"
 	"github.com/xuthus5/boxd/kernel"
 )
 
-func (c *Controller) egressPage(ctx *ui.Context) {
+func (c *Controller) egressPage() {
 	p := c.colors()
-	c.pageScroll(ctx, func() {
-		c.card(ctx, "egress-workspace", func() {
-			c.sectionHeader(ctx, "出口资源", "策略组决定出口选择方式，代理链路定义实际经过的跳点顺序", nil)
-			c.sectionHeader(ctx, "策略组", fmt.Sprintf("%d 个策略组 · 可手动选择或自动测速", len(c.snapshot.Catalog.Groups)), nil)
+	c.pageScroll(func() {
+		c.card("egress-workspace", func() {
+			c.sectionHeader("出口资源", "策略组决定出口选择方式，代理链路定义实际经过的跳点顺序", nil)
+			c.sectionHeader("策略组", fmt.Sprintf("%d 个策略组 · 可手动选择或自动测速", len(c.snapshot.Catalog.Groups)), nil)
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if len(c.snapshot.Catalog.Groups) == 0 {
-				c.emptyState(ctx, "尚未创建策略组", "策略组可以把多个节点组合为手动选择或自动测速出口。", nil)
+				c.emptyState("尚未创建策略组", "策略组可以把多个节点组合为手动选择或自动测速出口。", nil)
 			} else {
 				groups := append([]control.Group(nil), c.snapshot.Catalog.Groups...)
 				sort.SliceStable(groups, func(i, j int) bool { return strings.ToLower(groups[i].Name) < strings.ToLower(groups[j].Name) })
@@ -32,18 +34,17 @@ func (c *Controller) egressPage(ctx *ui.Context) {
 					{Title: "名称", MinWidth: nameWidth},
 					{Title: "类型", Width: 100},
 					{Title: "当前出口", MinWidth: currentWidth},
-					{Title: "成员", Width: 64, Align: ui.End},
-					{Title: "测速间隔", Width: 92, Align: ui.End},
+					{Title: "成员", Width: 64, Align: style.End},
+					{Title: "测速间隔", Width: 92, Align: style.End},
 					{Title: "操作", Width: tableActionColumnWidth(2), Fixed: true},
 				}
-				state := c.tableState("egress-groups")
-				ui.Table(ctx, state, cols, len(groups), func(row, col int) {
+				rowTable(tableOf(groups, cols), func(row, col int) {
 					group := groups[row]
 					switch col {
 					case 0:
-						ui.Text(ctx, group.Name).FontSize(12.5).FontWeight(600).SingleLine().Tooltip(group.Name)
+						ui.Text(group.Name).Style(style.FontSize(12.5), style.FontWeight(600), style.SingleLine(true)).Tooltip(group.Name)
 					case 1:
-						c.smallPill(ctx, groupKindLabel(string(group.Kind)), p.Violet, p.SurfaceAlt)
+						c.smallPill(groupKindLabel(string(group.Kind)), p.Violet, p.SurfaceAlt)
 					case 2:
 						names := make([]string, 0, len(group.Members))
 						for _, id := range group.Members {
@@ -55,39 +56,35 @@ func (c *Controller) egressPage(ctx *ui.Context) {
 						}
 						if group.Kind == control.GroupKindSelector && len(names) > 0 {
 							selected := nodeName(c.snapshot, group.Selected)
-							selector := ui.Select(ctx, &selected, names).Label("当前出口")
-							if selector.Changed() {
-								for i, name := range names {
-									if name == selected {
-										c.selectGroupMember(group.ID, group.Members[i])
-										break
-									}
-								}
-							}
+							selectString(&selected, selected, names, "当前出口", func(string) {
+								c.selectGroupMember(group.ID, group.Members[optionIndexByLabel(names, selected)])
+							})
 						} else {
-							ui.Text(ctx, fmt.Sprintf("自动选择 · %s", nodeName(c.snapshot, group.Selected))).FontSize(11.5).
-								TextColor(p.TextMuted).SingleLine()
+							// TODO(mygo 1.0): .TextColor(p.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+							ui.Textf("自动选择 · %s", nodeName(c.snapshot, group.Selected)).Style(style.FontSize(11.5), style.TextColor(p.TextMuted), style.SingleLine(true))
 						}
 					case 3:
-						ui.Text(ctx, strconv.Itoa(len(group.Members))).FontSize(12).TextAlign(ui.End)
+						ui.Text(strconv.Itoa(len(group.Members))).Style(style.FontSize(12), style.TextAlign(style.End))
 					case 4:
-						ui.Text(ctx, humanInterval(group.IntervalSeconds)).FontSize(11.5).TextColor(p.TextMuted).TextAlign(ui.End)
+						// TODO(mygo 1.0): .TextColor(p.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+						ui.Text(humanInterval(group.IntervalSeconds)).Style(style.FontSize(11.5), style.TextColor(p.TextMuted), style.TextAlign(style.End))
 					case 5:
-						ui.Row(ctx).Gap(4).Children(func() {
-							if c.iconAction(ctx, iconEdit, "编辑策略组 "+group.Name, false).Clicked() {
+						ui.Row().Style(style.Gap(4)).Children(func() {
+							c.iconAction(iconEdit, "编辑策略组 "+group.Name, false).OnClick(func() {
 								c.openEditor(editorGroup, group.ID)
-							}
-							if c.iconAction(ctx, iconTrash, "删除策略组 "+group.Name, true).Clicked() {
+							})
+							c.iconAction(iconTrash, "删除策略组 "+group.Name, true).OnClick(func() {
 								c.askDelete("group", group.ID, group.Name)
-							}
+							})
 						})
 					}
-				}).Grow(1).Height(c.tableHeightForRows(ctx, len(groups)))
+				}).Style(style.Grow(1), style.Height(c.tableHeightForRows(len(groups))))
 			}
-			c.sectionDivider(ctx)
-			c.sectionHeader(ctx, "代理链路", fmt.Sprintf("%d 条链路 · 按顺序串联多个出口", len(c.snapshot.Catalog.Chains)), nil)
+			c.sectionDivider()
+			c.sectionHeader("代理链路", fmt.Sprintf("%d 条链路 · 按顺序串联多个出口", len(c.snapshot.Catalog.Chains)), nil)
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if len(c.snapshot.Catalog.Chains) == 0 {
-				c.emptyState(ctx, "还没有代理链路", "链路用于串联多个出口，例如本地节点 → 中转节点 → 目标网络。", nil)
+				c.emptyState("还没有代理链路", "链路用于串联多个出口，例如本地节点 → 中转节点 → 目标网络。", nil)
 			} else {
 				chains := append([]control.ProxyChain(nil), c.snapshot.Catalog.Chains...)
 				sort.SliceStable(chains, func(i, j int) bool { return strings.ToLower(chains[i].Name) < strings.ToLower(chains[j].Name) })
@@ -98,82 +95,79 @@ func (c *Controller) egressPage(ctx *ui.Context) {
 				cols := []ui.TableColumn{
 					{Title: "名称", MinWidth: nameWidth},
 					{Title: "链路顺序", MinWidth: orderWidth},
-					{Title: "跳点", Width: 64, Align: ui.End},
+					{Title: "跳点", Width: 64, Align: style.End},
 					{Title: "操作", Width: tableActionColumnWidth(2), Fixed: true},
 				}
-				state := c.tableState("egress-chains")
-				ui.Table(ctx, state, cols, len(chains), func(row, col int) {
+				rowTable(tableOf(chains, cols), func(row, col int) {
 					chain := chains[row]
 					switch col {
 					case 0:
-						ui.Text(ctx, chain.Name).FontSize(12.5).FontWeight(600).SingleLine().Tooltip(chain.Name)
+						ui.Text(chain.Name).Style(style.FontSize(12.5), style.FontWeight(600), style.SingleLine(true)).Tooltip(chain.Name)
 					case 1:
 						parts := make([]string, 0, len(chain.Hops))
 						for _, hop := range chain.Hops {
 							parts = append(parts, labelForEgress(control.EgressRef{Kind: hop.Kind, ID: hop.ID}, c.snapshot))
 						}
 						text := strings.Join(parts, "  →  ")
-						ui.Text(ctx, text).FontSize(11.5).TextColor(p.TextMuted).SingleLine().Tooltip(text)
+						// TODO(mygo 1.0): .TextColor(p.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+						ui.Text(text).Style(style.FontSize(11.5), style.TextColor(p.TextMuted), style.SingleLine(true)).Tooltip(text)
 					case 2:
-						ui.Text(ctx, strconv.Itoa(len(chain.Hops))).FontSize(12).TextAlign(ui.End)
+						ui.Text(strconv.Itoa(len(chain.Hops))).Style(style.FontSize(12), style.TextAlign(style.End))
 					case 3:
-						ui.Row(ctx).Gap(4).Children(func() {
-							if c.iconAction(ctx, iconEdit, "编辑链路 "+chain.Name, false).Clicked() {
+						ui.Row().Style(style.Gap(4)).Children(func() {
+							c.iconAction(iconEdit, "编辑链路 "+chain.Name, false).OnClick(func() {
 								c.openEditor(editorChain, chain.ID)
-							}
-							if c.iconAction(ctx, iconTrash, "删除链路 "+chain.Name, true).Clicked() {
+							})
+							c.iconAction(iconTrash, "删除链路 "+chain.Name, true).OnClick(func() {
 								c.askDelete("chain", chain.ID, chain.Name)
-							}
+							})
 						})
 					}
-				}).Grow(1).Height(c.tableHeightForRows(ctx, len(chains)))
+				}).Style(style.Grow(1), style.Height(c.tableHeightForRows(len(chains))))
 			}
 		})
 	})
 }
 
-func (c *Controller) routesPage(ctx *ui.Context) {
+func (c *Controller) routesPage() {
 	p := c.colors()
-	c.pageScroll(ctx, func() {
-		c.card(ctx, "routes-workspace", func() {
-			c.sectionHeader(ctx, "基础策略", "运行模式与默认出口决定未命中规则时的流量去向", nil)
-			ui.Row(ctx).FillWidth().Gap(16).AlignItems(ui.End).Children(func() {
-				ui.Column(ctx).Width(190).Gap(6).Children(func() {
-					ui.Text(ctx, "运行模式").FontSize(11).FontWeight(600).TextColor(p.TextMuted)
+	c.pageScroll(func() {
+		c.card("routes-workspace", func() {
+			c.sectionHeader("基础策略", "运行模式与默认出口决定未命中规则时的流量去向", nil)
+			ui.Row().Style(style.Width(style.Fill), style.Gap(16), style.Align(style.End)).Children(func() {
+				ui.Column().Style(style.Width(190), style.Gap(6)).Children(func() {
+					// TODO(mygo 1.0): .TextColor(p.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text("运行模式").Style(style.FontSize(11), style.FontWeight(600), style.TextColor(p.TextMuted))
 					labels := []string{"规则分流", "全局代理", "全局直连"}
 					values := []control.RouteMode{control.RouteModeRules, control.RouteModeGlobal, control.RouteModeDirect}
 					current := routeModeLabel(string(c.snapshot.Routes.Mode))
-					selector := ui.Select(ctx, &current, labels).Label("运行模式")
-					if selector.Changed() {
-						for i, label := range labels {
-							if label == current {
-								c.setRouteMode(values[i])
-								break
-							}
-						}
-					}
+					selectString(&current, current, labels, "运行模式", func(string) {
+						c.setRouteMode(values[optionIndexByLabel(labels, current)])
+					})
 				})
-				ui.Column(ctx).Grow(1).MinWidth(220).Gap(6).Children(func() {
-					ui.Text(ctx, "默认出口").FontSize(11).FontWeight(600).TextColor(p.TextMuted)
+				ui.Column().Style(style.Grow(1), style.MinWidth(220), style.Gap(6)).Children(func() {
+					// TODO(mygo 1.0): .TextColor(p.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text("默认出口").Style(style.FontSize(11), style.FontWeight(600), style.TextColor(p.TextMuted))
 					options := egressOptions(c.snapshot)
 					current := egressOptionLabel(c.snapshot.Routes.DefaultEgress, c.snapshot)
-					selector := ui.Select(ctx, &current, options).Label("默认出口")
-					if selector.Changed() {
+					selectString(&current, current, options, "默认出口", func(string) {
 						c.setDefaultEgress(egressRefFromLabel(current, c.snapshot))
-					}
+					})
 				})
-				ui.Column(ctx).Grow(1).MinWidth(220).Gap(4).Children(func() {
-					ui.Text(ctx, "策略分层").FontSize(11).FontWeight(600).TextColor(p.TextMuted)
-					ui.Text(ctx, "代理类策略跟随默认出口，可在下方逐层启用或停用。").FontSize(10.5).TextColor(p.TextFaint)
+				ui.Column().Style(style.Grow(1), style.MinWidth(220), style.Gap(4)).Children(func() {
+					// TODO(mygo 1.0): .TextColor(p.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text("策略分层").Style(style.FontSize(11), style.FontWeight(600), style.TextColor(p.TextMuted))
+					// TODO(mygo 1.0): .TextColor(p.TextFaint) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text("代理类策略跟随默认出口，可在下方逐层启用或停用。").Style(style.FontSize(10.5), style.TextColor(p.TextFaint))
 				})
 			})
-			c.sectionDivider(ctx)
-			c.sectionHeader(ctx, "策略分层", "按优先级从上到下匹配；代理层跟随默认出口", nil)
-			c.routeLayerTable(ctx)
-			c.sectionDivider(ctx)
-			c.sectionHeader(ctx, "自定义规则", fmt.Sprintf("%d 条规则 · 按显示顺序自上而下匹配", len(c.snapshot.Routes.Rules)), nil)
+			c.sectionDivider()
+			c.sectionHeader("策略分层", "按优先级从上到下匹配；代理层跟随默认出口", nil)
+			c.routeLayerTable()
+			c.sectionDivider()
+			c.sectionHeader("自定义规则", fmt.Sprintf("%d 条规则 · 按显示顺序自上而下匹配", len(c.snapshot.Routes.Rules)), nil)
 			if len(c.snapshot.Routes.Rules) == 0 {
-				c.emptyState(ctx, "还没有自定义规则", "预设策略会继续生效；添加规则可实现更精细的分流。", nil)
+				c.emptyState("还没有自定义规则", "预设策略会继续生效；添加规则可实现更精细的分流。", nil)
 				return
 			}
 			rules := c.snapshot.Routes.Rules
@@ -190,118 +184,129 @@ func (c *Controller) routesPage(ctx *ui.Context) {
 				{Title: "状态", Width: statusWidth},
 				{Title: "操作", Width: operationWidth, Fixed: true},
 			}
-			state := c.tableState("routes")
-			ui.Table(ctx, state, cols, len(rules), func(row, col int) {
+			rowTable(tableOf(rules, cols), func(row, col int) {
 				rule := rules[row]
 				switch col {
 				case 0:
-					ui.Row(ctx).Gap(2).Children(func() {
-						up := ui.ButtonBase(ctx).Label("上移规则").Size(24, 24).Radius(6).Padding(0).Background(p.SurfaceAlt)
-						up.Children(func() { ui.Icon(ctx, iconChevronUp).FontSize(12).TextColor(p.TextMuted) })
-						if up.Clicked() {
+					ui.Row().Style(style.Gap(2)).Children(func() {
+						// TODO(mygo 1.0): .Background(p.SurfaceAlt) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+						up := ui.ButtonBase().Label("上移规则").Style(style.Width(24), style.Height(24), style.Radius(6), style.Padding(0), style.Background(p.SurfaceAlt))
+						up.Children(func() {
+							// TODO(mygo 1.0): .TextColor(p.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+							ui.Icon(iconChevronUp).Style(style.FontSize(12), style.TextColor(p.TextMuted))
+						})
+						up.OnClick(func() {
 							c.moveRule(rule.ID, -1)
-						}
-						down := ui.ButtonBase(ctx).Label("下移规则").Size(24, 24).Radius(6).Padding(0).Background(p.SurfaceAlt)
-						down.Children(func() { ui.Icon(ctx, iconChevronDown).FontSize(12).TextColor(p.TextMuted) })
-						if down.Clicked() {
+						})
+						// TODO(mygo 1.0): .Background(p.SurfaceAlt) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+						down := ui.ButtonBase().Label("下移规则").Style(style.Width(24), style.Height(24), style.Radius(6), style.Padding(0), style.Background(p.SurfaceAlt))
+						down.Children(func() {
+							// TODO(mygo 1.0): .TextColor(p.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+							ui.Icon(iconChevronDown).Style(style.FontSize(12), style.TextColor(p.TextMuted))
+						})
+						down.OnClick(func() {
 							c.moveRule(rule.ID, 1)
-						}
+						})
 					})
 				case 1:
-					ui.Text(ctx, rule.Name).FontSize(12.5).FontWeight(600).SingleLine().Tooltip(rule.Name)
+					ui.Text(rule.Name).Style(style.FontSize(12.5), style.FontWeight(600), style.SingleLine(true)).Tooltip(rule.Name)
 				case 2:
 					text := routeMatchSummary(rule.Match)
-					ui.Text(ctx, text).FontSize(11.5).TextColor(p.TextMuted).SingleLine().Tooltip(text)
+					// TODO(mygo 1.0): .TextColor(p.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text(text).Style(style.FontSize(11.5), style.TextColor(p.TextMuted), style.SingleLine(true)).Tooltip(text)
 				case 3:
-					c.smallPill(ctx, routeActionLabel(string(rule.Action)), p.Sky, p.SurfaceAlt)
+					c.smallPill(routeActionLabel(string(rule.Action)), p.Sky, p.SurfaceAlt)
 				case 4:
-					ui.Text(ctx, labelForEgress(rule.Egress, c.snapshot)).FontSize(11.5).TextColor(p.TextMuted).SingleLine()
+					// TODO(mygo 1.0): .TextColor(p.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text(labelForEgress(rule.Egress, c.snapshot)).Style(style.FontSize(11.5), style.TextColor(p.TextMuted), style.SingleLine(true))
 				case 5:
-					c.smallPill(ctx, boolLabel(!rule.Disabled, "启用", "停用"), func() ui.Color {
+					c.smallPill(boolLabel(!rule.Disabled, "启用", "停用"), func() style.Color {
 						if rule.Disabled {
 							return p.TextMuted
 						}
 						return p.Success
-					}(), func() ui.Color {
+					}(), func() style.Color {
 						if rule.Disabled {
 							return p.SurfaceAlt
 						}
 						return p.SuccessSoft
 					}())
 				case 6:
-					ui.Row(ctx).Gap(4).Children(func() {
-						if c.iconAction(ctx, iconEdit, "编辑规则 "+rule.Name, false).Clicked() {
+					ui.Row().Style(style.Gap(4)).Children(func() {
+						c.iconAction(iconEdit, "编辑规则 "+rule.Name, false).OnClick(func() {
 							c.openEditor(editorRouteRule, rule.ID)
-						}
-						if c.iconAction(ctx, iconTrash, "删除规则 "+rule.Name, true).Clicked() {
+						})
+						c.iconAction(iconTrash, "删除规则 "+rule.Name, true).OnClick(func() {
 							c.askDelete("rule", rule.ID, rule.Name)
-						}
+						})
 					})
 				}
-			}).Grow(1).Height(c.tableHeightForRows(ctx, len(rules)))
+			}).Style(style.Grow(1), style.Height(c.tableHeightForRows(len(rules))))
 		})
 	})
 }
 
-func (c *Controller) dnsPage(ctx *ui.Context) {
+func (c *Controller) dnsPage() {
 	p := c.colors()
-	c.pageScroll(ctx, func() {
-		c.card(ctx, "dns-workspace", func() {
-			c.sectionHeader(ctx, "全局解析策略", "统一控制地址族偏好、本地缓存与三个解析槽位的启停", nil)
-			ui.Row(ctx).FillWidth().Gap(18).AlignItems(ui.End).Children(func() {
-				ui.Column(ctx).Width(200).Gap(6).Children(func() {
-					ui.Text(ctx, "解析策略").FontSize(11).FontWeight(600).TextColor(p.TextMuted)
+	c.pageScroll(func() {
+		c.card("dns-workspace", func() {
+			c.sectionHeader("全局解析策略", "统一控制地址族偏好、本地缓存与三个解析槽位的启停", nil)
+			ui.Row().Style(style.Width(style.Fill), style.Gap(18), style.Align(style.End)).Children(func() {
+				ui.Column().Style(style.Width(200), style.Gap(6)).Children(func() {
+					// TODO(mygo 1.0): .TextColor(p.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text("解析策略").Style(style.FontSize(11), style.FontWeight(600), style.TextColor(p.TextMuted))
 					labels, values := dnsStrategyChoices()
 					current := optionLabel(labels, values, c.snapshot.DNS.Strategy)
-					selector := ui.Select(ctx, &current, labels).Label("解析策略")
-					if selector.Changed() {
-						for i, label := range labels {
-							if label == current {
-								c.setDNSStrategy(values[i])
-								break
-							}
-						}
-					}
+					selectString(&current, current, labels, "解析策略", func(string) {
+						c.setDNSStrategy(values[optionIndexByLabel(labels, current)])
+					})
 				})
-				ui.Column(ctx).Gap(6).Children(func() {
-					ui.Text(ctx, "本地缓存").FontSize(11).FontWeight(600).TextColor(p.TextMuted)
+				ui.Column().Style(style.Gap(6)).Children(func() {
+					// TODO(mygo 1.0): .TextColor(p.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text("本地缓存").Style(style.FontSize(11), style.FontWeight(600), style.TextColor(p.TextMuted))
 					cache := c.snapshot.DNS.Cache
-					if ui.Switch(ctx, &cache).Label("本地缓存").Changed() {
+					switchBool(&cache, "本地缓存", func(bool) {
 						c.setDNSCache(cache)
-					}
+					})
 				})
-				ui.Box(ctx).Grow(1)
-				c.smallPill(ctx, fmt.Sprintf("%d / 3 个槽位启用", dnsEnabledCount(c.snapshot.DNS)), p.TextMuted, p.SurfaceAlt)
+				ui.Box().Style(style.Grow(1))
+				c.smallPill(fmt.Sprintf("%d / 3 个槽位启用", dnsEnabledCount(c.snapshot.DNS)), p.TextMuted, p.SurfaceAlt)
 			})
-			c.sectionDivider(ctx)
-			c.sectionHeader(ctx, "解析槽位", "每类场景独立维护协议、地址与出口策略", nil)
-			ui.Row(ctx).FillWidth().AlignItems(ui.Stretch).Gap(18).Children(func() {
-				c.dnsSlotBlock(ctx, "domestic", "国内 DNS", "国内域名与直连场景", c.snapshot.DNS.Domestic)
-				ui.Box(ctx).Width(1).Height(112).Background(p.BorderSoft)
-				c.dnsSlotBlock(ctx, "foreign", "国外 DNS", "代理场景与海外域名", c.snapshot.DNS.Foreign)
-				ui.Box(ctx).Width(1).Height(112).Background(p.BorderSoft)
-				c.dnsSlotBlock(ctx, "default", "默认 DNS", "前两个槽位未命中时使用", c.snapshot.DNS.Default)
+			c.sectionDivider()
+			c.sectionHeader("解析槽位", "每类场景独立维护协议、地址与出口策略", nil)
+			ui.Row().Style(style.Width(style.Fill), style.Align(style.Stretch), style.Gap(18)).Children(func() {
+				c.dnsSlotBlock("domestic", "国内 DNS", "国内域名与直连场景", c.snapshot.DNS.Domestic)
+				// TODO(mygo 1.0): .Background(p.BorderSoft) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Box().Style(style.Width(1), style.Height(112), style.Background(p.BorderSoft))
+				c.dnsSlotBlock("foreign", "国外 DNS", "代理场景与海外域名", c.snapshot.DNS.Foreign)
+				// TODO(mygo 1.0): .Background(p.BorderSoft) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Box().Style(style.Width(1), style.Height(112), style.Background(p.BorderSoft))
+				c.dnsSlotBlock("default", "默认 DNS", "前两个槽位未命中时使用", c.snapshot.DNS.Default)
 			})
-			c.sectionDivider(ctx)
-			c.sectionHeader(ctx, "解析规则", fmt.Sprintf("%d 条规则 · 按显示顺序自上而下匹配", len(c.snapshot.DNS.Rules)), nil)
+			c.sectionDivider()
+			c.sectionHeader("解析规则", fmt.Sprintf("%d 条规则 · 按显示顺序自上而下匹配", len(c.snapshot.DNS.Rules)), nil)
 			if len(c.snapshot.DNS.Rules) == 0 {
-				c.emptyState(ctx, "还没有 DNS 解析规则", "规则决定域名使用哪个解析槽位，或直接返回空结果。", func() {
-					if c.labeledAction(ctx, iconPlus, "新建规则", true).Clicked() {
+				c.emptyState("还没有 DNS 解析规则", "规则决定域名使用哪个解析槽位，或直接返回空结果。", func() {
+					c.labeledAction(iconPlus, "新建规则", true).OnClick(func() {
 						c.openEditor(editorDNSRule, "")
-					}
+					})
 				})
 			} else {
-				c.dnsRuleTable(ctx)
+				c.dnsRuleTable()
 			}
-			c.sectionDivider(ctx)
-			c.sectionHeader(ctx, "最近探测", "点击页头的“测试解析”后显示真实请求结果", nil)
+			c.sectionDivider()
+			c.sectionHeader("最近探测", "点击页头的“测试解析”后显示真实请求结果", nil)
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if len(c.dnsResults) == 0 {
-				ui.Row(ctx).FillWidth().Padding(10, 0).AlignItems(ui.Center).Children(func() {
-					ui.Text(ctx, "—").FontSize(15).TextColor(p.TextFaint).Width(32)
-					ui.Text(ctx, "尚未执行解析探测").FontSize(11.5).TextColor(p.TextMuted).SingleLine()
+				ui.Row().Style(style.Width(style.Fill), style.Padding(10, 0), style.Align(style.Center)).Children(func() {
+					// TODO(mygo 1.0): .TextColor(p.TextFaint) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text("—").Style(style.FontSize(15), style.TextColor(p.TextFaint), style.Width(32))
+					// TODO(mygo 1.0): .TextColor(p.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text("尚未执行解析探测").Style(style.FontSize(11.5), style.TextColor(p.TextMuted), style.SingleLine(true))
 				})
 				return
 			}
+			// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			for _, result := range c.dnsResults {
 				status := duration(result.Latency)
 				tone := p.Success
@@ -312,54 +317,57 @@ func (c *Controller) dnsPage(ctx *ui.Context) {
 					status = oneLine(result.Error)
 					tone = p.Danger
 				}
-				ui.Row(ctx).FillWidth().AlignItems(ui.Center).Gap(12).Children(func() {
-					ui.Text(ctx, dnsSlotLabel(result.Key)).FontSize(11.5).FontWeight(600).Width(110).SingleLine()
-					ui.Text(ctx, status).FontSize(11.5).TextColor(tone).Grow(1).SingleLine().Tooltip(status)
-					ui.Text(ctx, shortTime(result.TestedAt)).FontSize(10.5).TextColor(p.TextFaint).SingleLine()
+				ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(12)).Children(func() {
+					ui.Text(dnsSlotLabel(result.Key)).Style(style.FontSize(11.5), style.FontWeight(600), style.Width(110), style.SingleLine(true))
+					// TODO(mygo 1.0): .TextColor(tone) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text(status).Style(style.FontSize(11.5), style.TextColor(tone), style.Grow(1), style.SingleLine(true)).Tooltip(status)
+					// TODO(mygo 1.0): .TextColor(p.TextFaint) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text(shortTime(result.TestedAt)).Style(style.FontSize(10.5), style.TextColor(p.TextFaint), style.SingleLine(true))
 				})
 			}
 		})
 	})
 }
 
-func (c *Controller) dnsSlotBlock(ctx *ui.Context, slot, title, hint string, server control.DNSServerConfig) {
+func (c *Controller) dnsSlotBlock(slot, title, hint string, server control.DNSServerConfig) {
 	p := c.colors()
-	ui.Column(ctx).Key("dns-" + slot).Grow(1).Basis(0).MinWidth(0).Gap(9).Children(func() {
-		ui.Row(ctx).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
-			ui.Column(ctx).Grow(1).Gap(3).Children(func() {
-				ui.Text(ctx, title).FontSize(13).FontWeight(660).SingleLine()
-				ui.Text(ctx, hint).FontSize(10.5).TextColor(p.TextFaint).SingleLine()
+	ui.Column().Key("dns-"+slot).Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Gap(9)).Children(func() {
+		ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(8)).Children(func() {
+			ui.Column().Style(style.Grow(1), style.Gap(3)).Children(func() {
+				ui.Text(title).Style(style.FontSize(13), style.FontWeight(660), style.SingleLine(true))
+				// TODO(mygo 1.0): .TextColor(p.TextFaint) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(hint).Style(style.FontSize(10.5), style.TextColor(p.TextFaint), style.SingleLine(true))
 			})
-			c.smallPill(ctx, boolLabel(server.Enabled, "启用", "停用"), func() ui.Color {
+			c.smallPill(boolLabel(server.Enabled, "启用", "停用"), func() style.Color {
 				if server.Enabled {
 					return p.Success
 				}
 				return p.TextMuted
-			}(), func() ui.Color {
+			}(), func() style.Color {
 				if server.Enabled {
 					return p.SuccessSoft
 				}
 				return p.SurfaceAlt
 			}())
 		})
-		ui.Text(ctx, valueOrDash(server.Address)).FontSize(12).Font("monospace").TextColor(p.TextMuted).
-			SingleLine().Tooltip(server.Address)
-		ui.Row(ctx).Gap(6).Children(func() {
-			c.smallPill(ctx, strings.ToUpper(string(server.Protocol)), p.Sky, p.SurfaceAlt)
-			c.smallPill(ctx, dnsDetourLabel(server.Detour), p.TextMuted, p.SurfaceAlt)
+		// TODO(mygo 1.0): .TextColor(p.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(valueOrDash(server.Address)).Style(style.FontSize(12), style.Font("monospace"), style.TextColor(p.TextMuted), style.SingleLine(true)).Tooltip(server.Address)
+		ui.Row().Style(style.Gap(6)).Children(func() {
+			c.smallPill(strings.ToUpper(string(server.Protocol)), p.Sky, p.SurfaceAlt)
+			c.smallPill(dnsDetourLabel(server.Detour), p.TextMuted, p.SurfaceAlt)
 			if server.FollowForeign {
-				c.smallPill(ctx, "沿用国外", p.Violet, p.SurfaceAlt)
+				c.smallPill("沿用国外", p.Violet, p.SurfaceAlt)
 			}
 		})
-		ui.Row(ctx).FillWidth().Justify(ui.End).Children(func() {
-			if c.labeledAction(ctx, iconEdit, "编辑", false).Clicked() {
+		ui.Row().Style(style.Width(style.Fill), style.Justify(style.End)).Children(func() {
+			c.labeledAction(iconEdit, "编辑", false).OnClick(func() {
 				c.openEditor(editorDNS, slot)
-			}
+			})
 		})
 	})
 }
 
-func (c *Controller) dnsRuleTable(ctx *ui.Context) {
+func (c *Controller) dnsRuleTable() {
 	p := c.colors()
 	rules := c.snapshot.DNS.Rules
 	orderWidth, nameWidth, matchWidth, actionWidth, targetWidth, statusWidth, operationWidth := float32(72), float32(180), float32(300), float32(82), float32(140), float32(70), tableActionColumnWidth(2)
@@ -375,31 +383,40 @@ func (c *Controller) dnsRuleTable(ctx *ui.Context) {
 		{Title: "启用", Width: statusWidth},
 		{Title: "操作", Width: operationWidth, Fixed: true},
 	}
-	state := c.tableState("dns-rules")
-	ui.Table(ctx, state, cols, len(rules), func(row, col int) {
+	rowTable(tableOf(rules, cols), func(row, col int) {
 		rule := rules[row]
 		switch col {
 		case 0:
-			ui.Row(ctx).Gap(2).Children(func() {
-				up := ui.ButtonBase(ctx).Label("上移 DNS 规则 "+rule.Name).Size(24, 24).Radius(6).Padding(0).Background(p.SurfaceAlt)
-				up.Children(func() { ui.Icon(ctx, iconChevronUp).FontSize(12).TextColor(p.TextMuted) })
-				if up.Clicked() {
+			ui.Row().Style(style.Gap(2)).Children(func() {
+				// TODO(mygo 1.0): .Background(p.SurfaceAlt) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				up := ui.ButtonBase().Label("上移 DNS 规则 "+rule.Name).Style(style.Width(24), style.Height(24), style.Radius(6), style.Padding(0), style.Background(p.SurfaceAlt))
+				up.Children(func() {
+					// TODO(mygo 1.0): .TextColor(p.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Icon(iconChevronUp).Style(style.FontSize(12), style.TextColor(p.TextMuted))
+				})
+				up.OnClick(func() {
 					c.moveDNSRule(rule.ID, -1)
-				}
-				down := ui.ButtonBase(ctx).Label("下移 DNS 规则 "+rule.Name).Size(24, 24).Radius(6).Padding(0).Background(p.SurfaceAlt)
-				down.Children(func() { ui.Icon(ctx, iconChevronDown).FontSize(12).TextColor(p.TextMuted) })
-				if down.Clicked() {
+				})
+				// TODO(mygo 1.0): .Background(p.SurfaceAlt) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				down := ui.ButtonBase().Label("下移 DNS 规则 "+rule.Name).Style(style.Width(24), style.Height(24), style.Radius(6), style.Padding(0), style.Background(p.SurfaceAlt))
+				down.Children(func() {
+					// TODO(mygo 1.0): .TextColor(p.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Icon(iconChevronDown).Style(style.FontSize(12), style.TextColor(p.TextMuted))
+				})
+				down.OnClick(func() {
 					c.moveDNSRule(rule.ID, 1)
-				}
+				})
 			})
 		case 1:
-			ui.Column(ctx).Gap(2).Children(func() {
-				ui.Text(ctx, rule.Name).FontSize(12.5).FontWeight(600).SingleLine().Tooltip(rule.Name)
-				ui.Text(ctx, dnsRuleActionLabel(rule.Action)).FontSize(10.5).TextColor(p.TextMuted).SingleLine()
+			ui.Column().Style(style.Gap(2)).Children(func() {
+				ui.Text(rule.Name).Style(style.FontSize(12.5), style.FontWeight(600), style.SingleLine(true)).Tooltip(rule.Name)
+				// TODO(mygo 1.0): .TextColor(p.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(dnsRuleActionLabel(rule.Action)).Style(style.FontSize(10.5), style.TextColor(p.TextMuted), style.SingleLine(true))
 			})
 		case 2:
 			text := dnsRuleMatchSummary(rule.Match)
-			ui.Text(ctx, text).FontSize(11.5).TextColor(p.TextMuted).SingleLine().Tooltip(text)
+			// TODO(mygo 1.0): .TextColor(p.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(text).Style(style.FontSize(11.5), style.TextColor(p.TextMuted), style.SingleLine(true)).Tooltip(text)
 		case 3:
 			tone, fill := p.Sky, p.SurfaceAlt
 			if rule.Action == control.DNSRuleActionReject {
@@ -407,27 +424,32 @@ func (c *Controller) dnsRuleTable(ctx *ui.Context) {
 			} else if rule.Action == control.DNSRuleActionPredefined {
 				tone = p.Violet
 			}
-			c.smallPill(ctx, dnsRuleActionShortLabel(rule.Action), tone, fill)
+			c.smallPill(dnsRuleActionShortLabel(rule.Action), tone, fill)
 		case 4:
 			text := dnsRuleResultLabel(rule)
-			ui.Text(ctx, text).FontSize(11.5).TextColor(p.TextMuted).SingleLine().Tooltip(text)
+			// TODO(mygo 1.0): .TextColor(p.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(text).Style(style.FontSize(11.5), style.TextColor(p.TextMuted), style.SingleLine(true)).Tooltip(text)
 		case 5:
 			enabled := !rule.Disabled
-			if ui.Switch(ctx, &enabled).Label("启用 DNS 规则 " + rule.Name).Changed() {
+			// TODO(mygo 1.0): ui.Switch takes a signal in 1.0, not a pointer: keep enabled in a *ui.Signal and pass it
+			// TODO(mygo 1.0): ui.Switch takes a label in 1.0, as Checkbox does: ui.Switch(on, "Label")
+			// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+			switchBool(&enabled, "启用 DNS 规则 "+rule.Name, func(bool) {
 				disabled := !enabled
 				c.patchDNSRule(rule.ID, control.DNSRulePatch{Disabled: &disabled})
-			}
+			})
 		case 6:
-			ui.Row(ctx).Gap(4).Children(func() {
-				if c.iconAction(ctx, iconEdit, "编辑 DNS 规则 "+rule.Name, false).Clicked() {
+			ui.Row().Style(style.Gap(4)).Children(func() {
+				c.iconAction(iconEdit, "编辑 DNS 规则 "+rule.Name, false).OnClick(func() {
 					c.openEditor(editorDNSRule, rule.ID)
-				}
-				if c.iconAction(ctx, iconTrash, "删除 DNS 规则 "+rule.Name, true).Clicked() {
+				})
+				c.iconAction(iconTrash, "删除 DNS 规则 "+rule.Name, true).OnClick(func() {
 					c.askDelete("dns-rule", rule.ID, rule.Name)
-				}
+				})
 			})
 		}
-	}).Grow(1).Height(c.tableHeightForRows(ctx, len(rules)))
+	}).Style(style.Grow(1), style.Height(c.tableHeightForRows(len(rules))))
 }
 
 func dnsRuleActionLabel(action control.DNSRuleAction) string {
@@ -496,26 +518,26 @@ func dnsRuleMatchSummary(match control.DNSRuleMatch) string {
 	return strings.Join(parts, " · ")
 }
 
-func (c *Controller) ruleSetsPage(ctx *ui.Context) {
-	c.pageScroll(ctx, func() {
+func (c *Controller) ruleSetsPage() {
+	c.pageScroll(func() {
 		builtinRuleSets, customRuleSets := splitRuleSets(c.snapshot.RuleSets)
-		c.card(ctx, "rulesets-builtin", func() {
-			c.sectionHeader(ctx, "默认内置规则集", fmt.Sprintf("%d 个 · 路由预设依赖", len(builtinRuleSets)), nil)
-			c.ruleSetTable(ctx, "rulesets-builtin-table", builtinRuleSets, false)
+		c.card("rulesets-builtin", func() {
+			c.sectionHeader("默认内置规则集", fmt.Sprintf("%d 个 · 路由预设依赖", len(builtinRuleSets)), nil)
+			c.ruleSetTable("rulesets-builtin-table", builtinRuleSets, false)
 		})
-		c.card(ctx, "rulesets-custom", func() {
+		c.card("rulesets-custom", func() {
 			enabled := 0
 			for _, ruleSet := range customRuleSets {
 				if ruleSet.Enabled {
 					enabled++
 				}
 			}
-			c.sectionHeader(ctx, "自定义规则集", fmt.Sprintf("%d 个 · %d 个已启用", len(customRuleSets), enabled), nil)
+			c.sectionHeader("自定义规则集", fmt.Sprintf("%d 个 · %d 个已启用", len(customRuleSets), enabled), nil)
 			if len(customRuleSets) == 0 {
-				c.emptyState(ctx, "还没有自定义规则集", "添加 source 或 binary 规则集后即可在路由规则中引用。", nil)
+				c.emptyState("还没有自定义规则集", "添加 source 或 binary 规则集后即可在路由规则中引用。", nil)
 				return
 			}
-			c.ruleSetTable(ctx, "rulesets-custom-table", customRuleSets, true)
+			c.ruleSetTable("rulesets-custom-table", customRuleSets, true)
 		})
 	})
 }
@@ -535,7 +557,7 @@ func splitRuleSets(ruleSets []control.RuleSet) ([]control.RuleSet, []control.Rul
 	return builtin, custom
 }
 
-func (c *Controller) ruleSetTable(ctx *ui.Context, key string, ruleSets []control.RuleSet, allowDelete bool) {
+func (c *Controller) ruleSetTable(key string, ruleSets []control.RuleSet, allowDelete bool) {
 	p := c.colors()
 	actionWidth := tableActionColumnWidth(2)
 	if allowDelete {
@@ -548,28 +570,30 @@ func (c *Controller) ruleSetTable(ctx *ui.Context, key string, ruleSets []contro
 	cols := []ui.TableColumn{
 		{Title: "名称", MinWidth: nameWidth},
 		{Title: "格式", Width: formatWidth},
-		{Title: "大小", Width: sizeWidth, Align: ui.End},
+		{Title: "大小", Width: sizeWidth, Align: style.End},
 		{Title: "更新时间", Width: timeWidth},
 		{Title: "状态", Width: statusWidth},
 		{Title: "操作", Width: actionWidth, Fixed: true},
 	}
-	state := c.tableState(key)
-	ui.Table(ctx, state, cols, len(ruleSets), func(row, col int) {
+	rowTable(tableOf(ruleSets, cols), func(row, col int) {
 		item := ruleSets[row]
 		switch col {
 		case 0:
-			ui.Row(ctx).Gap(7).AlignItems(ui.Center).Children(func() {
-				ui.Text(ctx, item.Name).FontSize(12.5).FontWeight(600).SingleLine().Tooltip(item.Name)
+			ui.Row().Style(style.Gap(7), style.Align(style.Center)).Children(func() {
+				ui.Text(item.Name).Style(style.FontSize(12.5), style.FontWeight(600), style.SingleLine(true)).Tooltip(item.Name)
 				if item.Builtin {
-					c.smallPill(ctx, "内置", p.Violet, p.SurfaceAlt)
+					c.smallPill("内置", p.Violet, p.SurfaceAlt)
 				}
 			})
 		case 1:
-			ui.Text(ctx, string(item.Format)).FontSize(11.5).TextColor(p.TextMuted).SingleLine()
+			// TODO(mygo 1.0): .TextColor(p.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(string(item.Format)).Style(style.FontSize(11.5), style.TextColor(p.TextMuted), style.SingleLine(true))
 		case 2:
-			ui.Text(ctx, humanBytes(item.Status.SizeBytes)).FontSize(11.5).TextColor(p.TextMuted).TextAlign(ui.End)
+			// TODO(mygo 1.0): .TextColor(p.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(humanBytes(item.Status.SizeBytes)).Style(style.FontSize(11.5), style.TextColor(p.TextMuted), style.TextAlign(style.End))
 		case 3:
-			ui.Text(ctx, relativeTime(item.Status.UpdatedAt)).FontSize(11.5).TextColor(p.TextMuted).SingleLine()
+			// TODO(mygo 1.0): .TextColor(p.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(relativeTime(item.Status.UpdatedAt)).Style(style.FontSize(11.5), style.TextColor(p.TextMuted), style.SingleLine(true))
 		case 4:
 			status := boolLabel(item.Enabled, "启用", "停用")
 			tone := p.Success
@@ -580,47 +604,51 @@ func (c *Controller) ruleSetTable(ctx *ui.Context, key string, ruleSets []contro
 			if item.Status.Error != "" {
 				status, tone, fill = "刷新失败", p.Danger, p.DangerSoft
 			}
-			c.smallPill(ctx, status, tone, fill)
+			c.smallPill(status, tone, fill)
 		case 5:
-			ui.Row(ctx).Gap(4).Children(func() {
-				if c.iconAction(ctx, iconEdit, "编辑规则集 "+item.Name, false).Clicked() {
+			ui.Row().Style(style.Gap(4)).Children(func() {
+				c.iconAction(iconEdit, "编辑规则集 "+item.Name, false).OnClick(func() {
 					c.openEditor(editorRuleSet, item.Name)
-				}
-				if c.iconAction(ctx, iconRefresh, "刷新规则集 "+item.Name, false).Clicked() {
+				})
+				c.iconAction(iconRefresh, "刷新规则集 "+item.Name, false).OnClick(func() {
 					c.refreshRuleSet(item.Name)
-				}
+				})
 				if allowDelete && !item.Builtin {
-					if c.iconAction(ctx, iconTrash, "删除规则集 "+item.Name, true).Clicked() {
+					c.iconAction(iconTrash, "删除规则集 "+item.Name, true).OnClick(func() {
 						c.askDelete("ruleset", item.Name, item.Name)
-					}
+					})
 				}
 			})
 		}
-	}).Grow(1).Height(c.tableHeightForRows(ctx, len(ruleSets)))
+	}).Style(style.Grow(1), style.Height(c.tableHeightForRows(len(ruleSets))))
 }
 
-func (c *Controller) logsPage(ctx *ui.Context) {
+func (c *Controller) logsPage() {
 	p := c.colors()
-	ui.Column(ctx).Grow(1).FillWidth().MinWidth(0).Padding(28).Gap(12).Children(func() {
+	ui.Column().Style(style.Grow(1), style.Width(style.Fill), style.MinWidth(0), style.Padding(28), style.Gap(12)).Children(func() {
 		logs := c.snapshot.mergedLogs(c.logFilter == 1, c.logFilter == 2)
 		for i, j := 0, len(logs)-1; i < j; i, j = i+1, j-1 {
 			logs[i], logs[j] = logs[j], logs[i]
 		}
-		panel := ui.Column(ctx).Grow(1).MinWidth(0).Background(p.Surface).Border(1, p.Border).Radius(14).Clip()
+		// TODO(mygo 1.0): .Background(p.Surface) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		// TODO(mygo 1.0): .Border(p.Border) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderWidth(func() … {…}), s.BorderColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		panel := ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Background(p.Surface), style.BorderWidth(1), style.BorderColor(p.Border), style.Radius(14), style.Overflow(style.Clip))
 		panel.Children(func() {
-			ui.Row(ctx).FillWidth().Height(40).Padding(0, 14).Background(p.SurfaceAlt).
-				BorderWidth(0, 0, 1, 0).BorderColor(p.BorderSoft).AlignItems(ui.Center).Gap(10).Children(func() {
-				ui.Text(ctx, fmt.Sprintf("%d 条记录 · 点击任意行复制", len(logs))).FontSize(10.5).
-					TextColor(p.TextMuted).Grow(1).SingleLine()
-				c.smallPill(ctx, []string{"全部日志", "应用日志", "内核日志"}[c.logFilter], p.TextMuted, p.Surface)
+			// TODO(mygo 1.0): .Background(p.SurfaceAlt) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			// TODO(mygo 1.0): .BorderColor(p.BorderSoft) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Row().Style(style.Width(style.Fill), style.Height(40), style.Padding(0, 14), style.Background(p.SurfaceAlt), style.BorderColor(p.BorderSoft), style.Align(style.Center), style.Gap(10), style.BorderWidth(0, 0, 1, 0)).Children(func() {
+				// TODO(mygo 1.0): .TextColor(p.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Textf("%d 条记录 · 点击任意行复制", len(logs)).Style(style.FontSize(10.5), style.TextColor(p.TextMuted), style.Grow(1), style.SingleLine(true))
+				c.smallPill([]string{"全部日志", "应用日志", "内核日志"}[c.logFilter], p.TextMuted, p.Surface)
 			})
 			if len(logs) == 0 {
-				c.emptyState(ctx, "暂无日志", "应用或内核产生日志后会自动出现在这里。", nil)
+				c.emptyState("暂无日志", "应用或内核产生日志后会自动出现在这里。", nil)
 				return
 			}
-			ui.ScrollBoth(ctx).Key("logs-scroll").Grow(1).FillWidth().MinWidth(0).Padding(0).Children(func() {
-				ui.Column(ctx).Key("logs-content").Label("日志内容").Width(c.logsContentWidth(ctx)).
-					Gap(1).Padding(5, 6, 24, 6).Children(func() {
+			ui.ScrollView().Style(style.Overflow(style.ScrollBoth), style.Grow(1), style.Width(style.Fill), style.MinWidth(0), style.Padding(0)).Key("logs-scroll").Children(func() {
+				// TODO(mygo 1.0): .Width(c.logsContentWidth()) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Column().Key("logs-content").Label("日志内容").Style(style.Width(c.logsContentWidth()), style.Gap(1), style.Padding(5, 6, 24, 6)).Children(func() {
+					// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					for index, entry := range logs {
 						levelColor := logLevelColor(p, entry.Level)
 						background := p.Surface
@@ -629,20 +657,20 @@ func (c *Controller) logsPage(ctx *ui.Context) {
 						}
 						line := entry.Time.Local().Format("2006-01-02 15:04:05.000") + "  " +
 							strings.ToUpper(entry.Level) + "  " + oneLine(entry.Message)
-						row := ui.ButtonBase(ctx).Key("log-"+entry.ID).Label(line).FillWidth().Height(27).
-							Padding(0, 8).Radius(5).Gap(0).AlignItems(ui.Center).Background(background).
+						// TODO(mygo 1.0): .Background(background) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+						row := ui.ButtonBase().Key("log-"+entry.ID).Label(line).Style(style.Width(style.Fill), style.Height(27), style.Padding(0, 8), style.Radius(5), style.Gap(0), style.Align(style.Center), style.Background(background)).
 							Tooltip("点击复制此日志")
 						row.Children(func() {
-							ui.Text(ctx, entry.Time.Local().Format("01-02 15:04:05.000")).FontSize(10.5).
-								Font("monospace").TextColor(p.TextFaint).Width(148).SingleLine()
-							ui.Text(ctx, strings.ToUpper(entry.Level)).FontSize(10).FontWeight(700).
-								TextColor(levelColor).Width(72).SingleLine()
-							ui.Text(ctx, oneLine(entry.Message)).FontSize(10.5).Font("monospace").
-								TextColor(p.Text).Grow(1).MinWidth(0).SingleLine().Tooltip(entry.Message)
+							// TODO(mygo 1.0): .TextColor(p.TextFaint) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+							ui.Text(entry.Time.Local().Format("01-02 15:04:05.000")).Style(style.FontSize(10.5), style.Font("monospace"), style.TextColor(p.TextFaint), style.Width(148), style.SingleLine(true))
+							// TODO(mygo 1.0): .TextColor(levelColor) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+							ui.Text(strings.ToUpper(entry.Level)).Style(style.FontSize(10), style.FontWeight(700), style.TextColor(levelColor), style.Width(72), style.SingleLine(true))
+							// TODO(mygo 1.0): .TextColor(p.Text) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+							ui.Text(oneLine(entry.Message)).Style(style.FontSize(10.5), style.Font("monospace"), style.TextColor(p.Text), style.Grow(1), style.MinWidth(0), style.SingleLine(true)).Tooltip(entry.Message)
 						})
-						if row.Clicked() {
+						row.OnClick(func() {
 							c.copyLog(entry)
-						}
+						})
 					}
 				})
 			})
@@ -650,36 +678,42 @@ func (c *Controller) logsPage(ctx *ui.Context) {
 	})
 }
 
-func (c *Controller) logsContentWidth(ctx *ui.Context) float32 {
+func (c *Controller) logsContentWidth() float32 {
+	ctx := ui.Current()
 	const minimum = 1560
-	width, _ := ctx.Size()
+	// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
+	width := ctx.Size().Get().Width
 	// The page padding and log panel together account for 58px, and the panel
 	// has a 1px border on both sides. Below the minimum, ScrollBoth keeps the
 	// full log line available through horizontal scrolling.
 	return max(minimum, width-c.sidebarWidth()-58)
 }
 
-func (c *Controller) connectionsPage(ctx *ui.Context) {
+func (c *Controller) connectionsPage() {
+	ctx := ui.Current()
 	p := c.colors()
-	c.pageScroll(ctx, func() {
-		c.card(ctx, "connections-table", func() {
-			c.sectionHeader(ctx, "连接明细", "数据来自当前内核连接表，并按建立时间倒序排列", nil)
+	c.pageScroll(func() {
+		c.card("connections-table", func() {
+			c.sectionHeader("连接明细", "数据来自当前内核连接表，并按建立时间倒序排列", nil)
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if c.snapshot.Kernel.State != kernel.StateRunning {
-				ui.Row(ctx).FillWidth().Padding(12, 0).AlignItems(ui.Center).Children(func() {
-					ui.Text(ctx, "—").FontSize(16).TextColor(p.TextFaint).Width(34)
-					ui.Text(ctx, "内核未启动，未采集数据").FontSize(12).TextColor(p.TextMuted).SingleLine()
+				ui.Row().Style(style.Width(style.Fill), style.Padding(12, 0), style.Align(style.Center)).Children(func() {
+					// TODO(mygo 1.0): .TextColor(p.TextFaint) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text("—").Style(style.FontSize(16), style.TextColor(p.TextFaint), style.Width(34))
+					// TODO(mygo 1.0): .TextColor(p.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text("内核未启动，未采集数据").Style(style.FontSize(12), style.TextColor(p.TextMuted), style.SingleLine(true))
 				})
 				return
 			}
 			if len(c.snapshot.Connections) == 0 {
-				c.emptyState(ctx, "当前没有活动连接", "新的代理连接会自动出现在这里。", nil)
+				c.emptyState("当前没有活动连接", "新的代理连接会自动出现在这里。", nil)
 				return
 			}
 			conns := append([]kernel.Connection(nil), c.snapshot.Connections...)
 			sort.Slice(conns, func(i, j int) bool { return conns[i].StartedAt.After(conns[j].StartedAt) })
 			networkWidth, sourceWidth, targetWidth, outboundWidth := float32(62), float32(180), float32(240), float32(130)
 			ruleWidth, processWidth, trafficWidth, actionWidth := float32(130), float32(110), float32(90), tableActionColumnWidth(1)
-			if width, _ := ctx.Size(); c.narrow || width < 1280 {
+			if width := ctx.Size().Get().Width; c.narrow || width < 1280 {
 				networkWidth, sourceWidth, targetWidth, outboundWidth = 64, 120, 160, 90
 				ruleWidth, processWidth, trafficWidth, actionWidth = 80, 80, 64, tableActionColumnWidth(1)
 			}
@@ -690,20 +724,19 @@ func (c *Controller) connectionsPage(ctx *ui.Context) {
 				{Title: "出口", Width: outboundWidth},
 				{Title: "规则", Width: ruleWidth},
 				{Title: "进程", MinWidth: processWidth},
-				{Title: "流量", Width: trafficWidth, Align: ui.End},
+				{Title: "流量", Width: trafficWidth, Align: style.End},
 				{Title: "操作", Width: actionWidth, Fixed: true},
 			}
-			state := c.tableState("connections")
-			ui.Table(ctx, state, cols, len(conns), func(row, col int) {
+			rowTable(tableOf(conns, cols), func(row, col int) {
 				conn := conns[row]
 				labels := connectionview.Describe(conn, c.snapshot.Routes, c.snapshot.Inbounds, c.snapshot.Catalog)
 				switch col {
 				case 0:
-					c.smallPill(ctx, strings.ToUpper(conn.Network), p.Sky, p.SurfaceAlt)
+					c.smallPill(strings.ToUpper(conn.Network), p.Sky, p.SurfaceAlt)
 				case 1:
-					tableMonoCell(ctx, conn.Source, p.TextMuted)
+					tableMonoCell(conn.Source, p.TextMuted)
 				case 2:
-					tableMonoCell(ctx, conn.Target, p.Text)
+					tableMonoCell(conn.Target, p.Text)
 				case 3:
 					text := labels.Outbound
 					tone := p.TextMuted
@@ -716,240 +749,246 @@ func (c *Controller) connectionsPage(ctx *ui.Context) {
 					case connectionview.DecisionReject:
 						tone = p.Danger
 					}
-					ui.Text(ctx, text).FontSize(11.5).TextColor(tone).SingleLine().Tooltip(labels.OutboundHint)
+					// TODO(mygo 1.0): .TextColor(tone) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text(text).Style(style.FontSize(11.5), style.TextColor(tone), style.SingleLine(true)).Tooltip(labels.OutboundHint)
 				case 4:
 					tone := p.Text
 					if labels.Rule == "默认出口" {
 						tone = p.TextMuted
 					}
-					ui.Text(ctx, valueOrDash(labels.Rule)).FontSize(11.5).TextColor(tone).SingleLine().Tooltip(labels.RuleHint)
+					// TODO(mygo 1.0): .TextColor(tone) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text(valueOrDash(labels.Rule)).Style(style.FontSize(11.5), style.TextColor(tone), style.SingleLine(true)).Tooltip(labels.RuleHint)
 				case 5:
-					ui.Text(ctx, valueOrDash(conn.Process)).FontSize(11.5).TextColor(p.TextMuted).SingleLine().Tooltip(conn.Process)
+					// TODO(mygo 1.0): .TextColor(p.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text(valueOrDash(conn.Process)).Style(style.FontSize(11.5), style.TextColor(p.TextMuted), style.SingleLine(true)).Tooltip(conn.Process)
 				case 6:
-					ui.Text(ctx, humanBytes(conn.Upload+conn.Download)).FontSize(11.5).TextColor(p.TextMuted).TextAlign(ui.End)
+					// TODO(mygo 1.0): .TextColor(p.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text(humanBytes(conn.Upload+conn.Download)).Style(style.FontSize(11.5), style.TextColor(p.TextMuted), style.TextAlign(style.End))
 				case 7:
-					if c.iconAction(ctx, iconClose, "关闭连接 "+conn.Target, true).Clicked() {
+					c.iconAction(iconClose, "关闭连接 "+conn.Target, true).OnClick(func() {
 						c.closeConnection(conn.ID)
-					}
+					})
 				}
-			}).Grow(1).Height(c.tableHeightForRows(ctx, len(conns)))
+			}).Style(style.Grow(1), style.Height(c.tableHeightForRows(len(conns))))
 		})
 	})
 }
 
-func (c *Controller) settingsPage(ctx *ui.Context) {
+func (c *Controller) settingsPage() {
 	p := c.colors()
-	c.pageScroll(ctx, func() {
-		c.card(ctx, "settings-workspace", func() {
-			c.sectionHeader(ctx, "订阅同步", "统一管理所有订阅的后台刷新、重试与节点冲突处理", func() {
-				c.smallPill(ctx, boolLabel(c.snapshot.Scheduler.Running, "调度器运行中", "调度器已停止"), func() ui.Color {
+	c.pageScroll(func() {
+		c.card("settings-workspace", func() {
+			c.sectionHeader("订阅同步", "统一管理所有订阅的后台刷新、重试与节点冲突处理", func() {
+				c.smallPill(boolLabel(c.snapshot.Scheduler.Running, "调度器运行中", "调度器已停止"), func() style.Color {
 					if c.snapshot.Scheduler.Running {
 						return p.Success
 					}
 					return p.TextMuted
-				}(), func() ui.Color {
+				}(), func() style.Color {
 					if c.snapshot.Scheduler.Running {
 						return p.SuccessSoft
 					}
 					return p.SurfaceAlt
 				}())
-				if c.labeledAction(ctx, iconPlay, "立即同步", false).Clicked() {
+				c.labeledAction(iconPlay, "立即同步", false).OnClick(func() {
 					c.runSchedulerOnce()
-				}
+				})
 			})
 			autoRefresh := settingBool(c.settingsDraft, control.SettingAutoRefresh, true)
-			ui.Row(ctx).FillWidth().AlignItems(ui.Center).Children(func() {
-				ui.Column(ctx).Grow(1).Gap(2).Children(func() {
-					ui.Text(ctx, "自动同步").FontSize(12.5).FontWeight(600).SingleLine()
-					ui.Text(ctx, "按订阅各自的间隔后台刷新节点").FontSize(10.5).TextColor(p.TextFaint).SingleLine()
+			ui.Row().Style(style.Width(style.Fill), style.Align(style.Center)).Children(func() {
+				ui.Column().Style(style.Grow(1), style.Gap(2)).Children(func() {
+					ui.Text("自动同步").Style(style.FontSize(12.5), style.FontWeight(600), style.SingleLine(true))
+					// TODO(mygo 1.0): .TextColor(p.TextFaint) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text("按订阅各自的间隔后台刷新节点").Style(style.FontSize(10.5), style.TextColor(p.TextFaint), style.SingleLine(true))
 				})
-				if ui.Switch(ctx, &autoRefresh).Label("自动同步").Changed() {
+				switchBool(&autoRefresh, "自动同步", func(bool) {
 					c.settingsDraft[control.SettingAutoRefresh] = strconv.FormatBool(autoRefresh)
-				}
-			})
-			ui.Row(ctx).FillWidth().Gap(18).AlignItems(ui.End).Children(func() {
-				ui.Column(ctx).Width(180).Gap(6).Children(func() {
-					ui.Text(ctx, "失败重试次数").FontSize(11).FontWeight(600).TextColor(p.TextMuted)
-					value := c.settingsDraft[control.SettingSubscriptionMaxAttempts]
-					ui.TextInput(ctx, &value).Placeholder("3").Label("失败重试次数")
-					c.settingsDraft[control.SettingSubscriptionMaxAttempts] = value
 				})
-				ui.Column(ctx).Grow(1).MinWidth(240).Gap(6).Children(func() {
-					ui.Text(ctx, "节点冲突策略").FontSize(11).FontWeight(600).TextColor(p.TextMuted)
+			})
+			ui.Row().Style(style.Width(style.Fill), style.Gap(18), style.Align(style.End)).Children(func() {
+				ui.Column().Style(style.Width(180), style.Gap(6)).Children(func() {
+					// TODO(mygo 1.0): .TextColor(p.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text("失败重试次数").Style(style.FontSize(11), style.FontWeight(600), style.TextColor(p.TextMuted))
+					value := c.settingsDraft[control.SettingSubscriptionMaxAttempts]
+					textInputApply(value, func(v string) {
+						c.settingsDraft[control.SettingSubscriptionMaxAttempts] = v
+					}).Placeholder("3").Label("失败重试次数")
+				})
+				ui.Column().Style(style.Grow(1), style.MinWidth(240), style.Gap(6)).Children(func() {
+					// TODO(mygo 1.0): .TextColor(p.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text("节点冲突策略").Style(style.FontSize(11), style.FontWeight(600), style.TextColor(p.TextMuted))
 					labels := []string{"保留本地修改", "以远端为准"}
 					values := []string{control.SubscriptionConflictKeepLocal, control.SubscriptionConflictFollowRemote}
 					current := conflictPolicyLabel(c.settingsDraft[control.SettingSubscriptionConflictPolicy])
-					selector := ui.Select(ctx, &current, labels).Label("节点冲突策略")
-					if selector.Changed() {
-						for i, label := range labels {
-							if label == current {
-								c.settingsDraft[control.SettingSubscriptionConflictPolicy] = values[i]
-								break
-							}
-						}
-					}
+					selectString(&current, current, labels, "节点冲突策略", func(string) {
+						c.settingsDraft[control.SettingSubscriptionConflictPolicy] = values[optionIndexByLabel(labels, current)]
+					})
 				})
 			})
-			ui.Row(ctx).FillWidth().Justify(ui.End).Children(func() {
-				if c.labeledAction(ctx, iconCheck, "保存同步设置", true).Clicked() {
+			ui.Row().Style(style.Width(style.Fill), style.Justify(style.End)).Children(func() {
+				c.labeledAction(iconCheck, "保存同步设置", true).OnClick(func() {
 					c.saveSettings()
-				}
+				})
 			})
-			c.sectionDivider(ctx)
-			c.inboundsSettingsSection(ctx)
-			c.sectionDivider(ctx)
-			c.sectionHeader(ctx, "外观", "界面偏好即时生效并保存在本地", nil)
-			ui.Row(ctx).FillWidth().AlignItems(ui.Center).Children(func() {
-				ui.Column(ctx).Grow(1).Gap(2).Children(func() {
-					ui.Text(ctx, "深色模式").FontSize(12.5).FontWeight(600).SingleLine()
-					ui.Text(ctx, "默认使用白底与克制的品牌渐变").FontSize(10.5).TextColor(p.TextFaint).SingleLine()
+			c.sectionDivider()
+			c.inboundsSettingsSection()
+			c.sectionDivider()
+			c.sectionHeader("外观", "界面偏好即时生效并保存在本地", nil)
+			ui.Row().Style(style.Width(style.Fill), style.Align(style.Center)).Children(func() {
+				ui.Column().Style(style.Grow(1), style.Gap(2)).Children(func() {
+					ui.Text("深色模式").Style(style.FontSize(12.5), style.FontWeight(600), style.SingleLine(true))
+					// TODO(mygo 1.0): .TextColor(p.TextFaint) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text("默认使用白底与克制的品牌渐变").Style(style.FontSize(10.5), style.TextColor(p.TextFaint), style.SingleLine(true))
 				})
 				dark := c.dark
-				if ui.Switch(ctx, &dark).Label("深色模式").Changed() {
+				switchBool(&dark, "深色模式", func(bool) {
 					c.toggleTheme()
-				}
-			})
-			c.sectionDivider(ctx)
-			c.sectionHeader(ctx, "窗口", "控制关闭主窗口时的行为", nil)
-			ui.Row(ctx).FillWidth().AlignItems(ui.Center).Children(func() {
-				ui.Column(ctx).Grow(1).Gap(2).Children(func() {
-					ui.Text(ctx, "关闭主窗口时").FontSize(12.5).FontWeight(600).SingleLine()
-					ui.Text(ctx, "最小化到托盘后可通过托盘图标重新打开").FontSize(10.5).TextColor(p.TextFaint).SingleLine()
 				})
-				ui.Column(ctx).Width(190).Gap(6).Children(func() {
+			})
+			c.sectionDivider()
+			c.sectionHeader("窗口", "控制关闭主窗口时的行为", nil)
+			ui.Row().Style(style.Width(style.Fill), style.Align(style.Center)).Children(func() {
+				ui.Column().Style(style.Grow(1), style.Gap(2)).Children(func() {
+					ui.Text("关闭主窗口时").Style(style.FontSize(12.5), style.FontWeight(600), style.SingleLine(true))
+					// TODO(mygo 1.0): .TextColor(p.TextFaint) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text("最小化到托盘后可通过托盘图标重新打开").Style(style.FontSize(10.5), style.TextColor(p.TextFaint), style.SingleLine(true))
+				})
+				ui.Column().Style(style.Width(190), style.Gap(6)).Children(func() {
 					labels := []string{"最小化到托盘", "退出应用"}
 					values := []string{CloseBehaviorMinimize, CloseBehaviorExit}
 					current := closeBehaviorLabel(c.closeBehavior)
-					selector := ui.Select(ctx, &current, labels).Label("关闭主窗口时")
-					if selector.Changed() {
-						for i, label := range labels {
-							if label == current {
-								c.setCloseBehavior(values[i])
-								break
-							}
-						}
-					}
+					selectString(&current, current, labels, "关闭主窗口时", func(string) {
+						c.setCloseBehavior(values[optionIndexByLabel(labels, current)])
+					})
 				})
 			})
-			c.sectionDivider(ctx)
-			c.sectionHeader(ctx, "启动", "控制系统登录与 BOXD 启动时的行为", nil)
-			ui.Row(ctx).FillWidth().AlignItems(ui.Center).Children(func() {
-				ui.Column(ctx).Grow(1).Gap(2).Children(func() {
-					ui.Text(ctx, "开机自启动").FontSize(12.5).FontWeight(600).SingleLine()
-					ui.Text(ctx, "登录系统后自动启动 BOXD").FontSize(10.5).TextColor(p.TextFaint).SingleLine()
+			c.sectionDivider()
+			c.sectionHeader("启动", "控制系统登录与 BOXD 启动时的行为", nil)
+			ui.Row().Style(style.Width(style.Fill), style.Align(style.Center)).Children(func() {
+				ui.Column().Style(style.Grow(1), style.Gap(2)).Children(func() {
+					ui.Text("开机自启动").Style(style.FontSize(12.5), style.FontWeight(600), style.SingleLine(true))
+					// TODO(mygo 1.0): .TextColor(p.TextFaint) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text("登录系统后自动启动 BOXD").Style(style.FontSize(10.5), style.TextColor(p.TextFaint), style.SingleLine(true))
 				})
 				launchAtLogin := c.launchAtLogin
-				if ui.Switch(ctx, &launchAtLogin).Label("开机自启动").Changed() {
+				switchBool(&launchAtLogin, "开机自启动", func(bool) {
 					c.setLaunchAtLogin(launchAtLogin)
-				}
+				})
 			})
-			ui.Row(ctx).FillWidth().AlignItems(ui.Center).Children(func() {
-				ui.Column(ctx).Grow(1).Gap(2).Children(func() {
-					ui.Text(ctx, "随程序启动内核").FontSize(12.5).FontWeight(600).SingleLine()
-					ui.Text(ctx, "BOXD 启动后自动启动内核，无需手动点击").FontSize(10.5).TextColor(p.TextFaint).SingleLine()
+			ui.Row().Style(style.Width(style.Fill), style.Align(style.Center)).Children(func() {
+				ui.Column().Style(style.Grow(1), style.Gap(2)).Children(func() {
+					ui.Text("随程序启动内核").Style(style.FontSize(12.5), style.FontWeight(600), style.SingleLine(true))
+					// TODO(mygo 1.0): .TextColor(p.TextFaint) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text("BOXD 启动后自动启动内核，无需手动点击").Style(style.FontSize(10.5), style.TextColor(p.TextFaint), style.SingleLine(true))
 				})
 				kernelAutoStart := settingBool(c.settingsDraft, control.SettingKernelAutoStart, false)
-				if ui.Switch(ctx, &kernelAutoStart).Label("随程序启动内核").Changed() {
+				switchBool(&kernelAutoStart, "随程序启动内核", func(bool) {
 					c.setKernelAutoStart(kernelAutoStart)
-				}
+				})
 			})
-			c.sectionDivider(ctx)
-			c.sectionHeader(ctx, "本地环境", "应用数据与配置仅保存在当前设备", nil)
-			c.pathRow(ctx, "数据目录", c.runtime.DataDir, c.openDataDirectory)
+			c.sectionDivider()
+			c.sectionHeader("本地环境", "应用数据与配置仅保存在当前设备", nil)
+			c.pathRow("数据目录", c.runtime.DataDir, c.openDataDirectory)
 		})
 	})
 }
 
-func (c *Controller) pathRow(ctx *ui.Context, label, value string, action func()) {
+func (c *Controller) pathRow(label, value string, action func()) {
 	p := c.colors()
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if action == nil {
-		ui.Row(ctx).FillWidth().Padding(8, 0).AlignItems(ui.Center).Gap(12).Children(func() {
-			ui.Text(ctx, label).FontSize(11.5).TextColor(p.TextMuted).Width(100).SingleLine()
-			ui.Text(ctx, valueOrDash(value)).FontSize(11.5).Font("monospace").Grow(1).SingleLine().Tooltip(value)
+		ui.Row().Style(style.Width(style.Fill), style.Padding(8, 0), style.Align(style.Center), style.Gap(12)).Children(func() {
+			// TODO(mygo 1.0): .TextColor(p.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(label).Style(style.FontSize(11.5), style.TextColor(p.TextMuted), style.Width(100), style.SingleLine(true))
+			ui.Text(valueOrDash(value)).Style(style.FontSize(11.5), style.Font("monospace"), style.Grow(1), style.SingleLine(true)).Tooltip(value)
 		})
 		return
 	}
-	row := ui.ButtonBase(ctx).Key("path-"+label).Label("打开"+label).FillWidth().Height(36).Padding(8, 10).Radius(8).
-		AlignItems(ui.Center).Gap(12).Cursor(ui.CursorPointer).Tooltip("在文件管理器中打开" + label)
+	row := ui.ButtonBase().Key("path-"+label).Label("打开"+label).Style(style.Width(style.Fill), style.Height(36), style.Padding(8, 10), style.Radius(8), style.Align(style.Center), style.Gap(12), style.Cursor(style.CursorPointer)).Tooltip("在文件管理器中打开" + label)
 	row.Children(func() {
-		ui.Text(ctx, label).FontSize(11.5).TextColor(p.TextMuted).Width(100).SingleLine()
-		ui.Text(ctx, valueOrDash(value)).FontSize(11.5).Font("monospace").Grow(1).SingleLine()
-		ui.Icon(ctx, iconArrowRight).FontSize(13).TextColor(p.TextFaint)
+		// TODO(mygo 1.0): .TextColor(p.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(label).Style(style.FontSize(11.5), style.TextColor(p.TextMuted), style.Width(100), style.SingleLine(true))
+		ui.Text(valueOrDash(value)).Style(style.FontSize(11.5), style.Font("monospace"), style.Grow(1), style.SingleLine(true))
+		// TODO(mygo 1.0): .TextColor(p.TextFaint) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Icon(iconArrowRight).Style(style.FontSize(13), style.TextColor(p.TextFaint))
 	})
-	if row.Hovered() {
-		row.Background(p.SurfaceAlt)
-	}
-	if row.Clicked() {
+	row.Style(style.Hover(style.Background(p.SurfaceAlt)))
+	row.OnClick(func() {
 		action()
-	}
+	})
 }
 
-func (c *Controller) aboutPage(ctx *ui.Context) {
+func (c *Controller) aboutPage() {
 	p := c.colors()
-	c.pageScroll(ctx, func() {
-		c.card(ctx, "about-product", func() {
-			ui.Row(ctx).FillWidth().AlignItems(ui.Center).Gap(16).Children(func() {
-				ui.Image(ctx, logoBitmap).Size(56, 56)
-				ui.Column(ctx).Grow(1).Gap(4).Children(func() {
-					ui.Text(ctx, "BOXD").FontSize(24).FontWeight(740).SingleLine()
-					ui.Text(ctx, "本地网络控制面 · 原生桌面客户端").FontSize(12).TextColor(p.TextMuted).SingleLine()
+	c.pageScroll(func() {
+		c.card("about-product", func() {
+			ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(16)).Children(func() {
+				ui.Image(logoBitmap).Style(style.Width(56), style.Height(56))
+				ui.Column().Style(style.Grow(1), style.Gap(4)).Children(func() {
+					ui.Text("BOXD").Style(style.FontSize(24), style.FontWeight(740), style.SingleLine(true))
+					// TODO(mygo 1.0): .TextColor(p.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text("本地网络控制面 · 原生桌面客户端").Style(style.FontSize(12), style.TextColor(p.TextMuted), style.SingleLine(true))
 				})
-				c.smallPill(ctx, c.project.License, p.TextMuted, p.SurfaceAlt)
+				c.smallPill(c.project.License, p.TextMuted, p.SurfaceAlt)
 			})
-			ui.Text(ctx, "统一管理订阅、节点、出口编排、路由与 DNS，让网络配置保持清晰、可审计，并将运行状态留在当前设备。").
-				FontSize(12.5).TextColor(p.TextMuted).Wrap().LineHeight(1.6)
-			c.sectionDivider(ctx)
-			c.sectionHeader(ctx, "版本信息", "当前安装的桌面客户端构建", nil)
-			ui.Row(ctx).FillWidth().Gap(24).AlignItems(ui.Stretch).Children(func() {
-				c.aboutMeta(ctx, "版本", valueOrDash(c.runtime.Version))
-				c.aboutMeta(ctx, "提交", shortVersion(c.runtime.Commit))
-				c.aboutMeta(ctx, "构建时间", fullTimeFromText(c.runtime.BuiltAt))
+			// TODO(mygo 1.0): .TextColor(p.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text("统一管理订阅、节点、出口编排、路由与 DNS，让网络配置保持清晰、可审计，并将运行状态留在当前设备。").
+				Style(style.FontSize(12.5), style.TextColor(p.TextMuted), style.LineHeight(1.6))
+			c.sectionDivider()
+			c.sectionHeader("版本信息", "当前安装的桌面客户端构建", nil)
+			ui.Row().Style(style.Width(style.Fill), style.Gap(24), style.Align(style.Stretch)).Children(func() {
+				c.aboutMeta("版本", valueOrDash(c.runtime.Version))
+				c.aboutMeta("提交", shortVersion(c.runtime.Commit))
+				c.aboutMeta("构建时间", fullTimeFromText(c.runtime.BuiltAt))
 			})
-			c.sectionDivider(ctx)
-			c.aboutRepositorySection(ctx)
+			c.sectionDivider()
+			c.aboutRepositorySection()
 		})
 	})
 }
 
-func (c *Controller) aboutMeta(ctx *ui.Context, label, value string) {
+func (c *Controller) aboutMeta(label, value string) {
 	p := c.colors()
-	ui.Column(ctx).Grow(1).Basis(0).MinWidth(0).Gap(5).Children(func() {
-		ui.Text(ctx, label).FontSize(10.5).FontWeight(600).TextColor(p.TextFaint).SingleLine()
-		ui.Text(ctx, value).FontSize(12.5).Font("monospace").TextColor(p.TextMuted).
-			SingleLine().Tooltip(value)
+	ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Gap(5)).Children(func() {
+		// TODO(mygo 1.0): .TextColor(p.TextFaint) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(label).Style(style.FontSize(10.5), style.FontWeight(600), style.TextColor(p.TextFaint), style.SingleLine(true))
+		// TODO(mygo 1.0): .TextColor(p.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(value).Style(style.FontSize(12.5), style.Font("monospace"), style.TextColor(p.TextMuted), style.SingleLine(true)).Tooltip(value)
 	})
 }
 
-func (c *Controller) aboutRepositorySection(ctx *ui.Context) {
+func (c *Controller) aboutRepositorySection() {
 	p := c.colors()
-	c.sectionHeader(ctx, "GitHub 仓库", "查看源码、反馈问题并获取正式版本", nil)
-	ui.Row(ctx).FillWidth().AlignItems(ui.Center).Gap(12).Children(func() {
-		ui.Row(ctx).Size(36, 36).Radius(10).Background(p.SurfaceAlt).Center().Children(func() {
-			ui.Icon(ctx, iconRepository).FontSize(18).TextColor(p.Accent)
+	c.sectionHeader("GitHub 仓库", "查看源码、反馈问题并获取正式版本", nil)
+	ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(12)).Children(func() {
+		// TODO(mygo 1.0): .Background(p.SurfaceAlt) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Row().Style(style.Width(36), style.Height(36), style.Radius(10), style.Background(p.SurfaceAlt), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+			// TODO(mygo 1.0): .TextColor(p.Accent) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Icon(iconRepository).Style(style.FontSize(18), style.TextColor(p.Accent))
 		})
-		ui.Column(ctx).Grow(1).MinWidth(0).Gap(2).Children(func() {
-			ui.Text(ctx, c.project.Slug).FontSize(14).FontWeight(680).SingleLine().Tooltip(c.project.URL)
-			ui.Text(ctx, strings.TrimPrefix(c.project.URL, "https://")).FontSize(10.5).
-				Font("monospace").TextColor(p.TextFaint).SingleLine().Tooltip(c.project.URL)
+		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
+			ui.Text(c.project.Slug).Style(style.FontSize(14), style.FontWeight(680), style.SingleLine(true)).Tooltip(c.project.URL)
+			// TODO(mygo 1.0): .TextColor(p.TextFaint) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(strings.TrimPrefix(c.project.URL, "https://")).Style(style.FontSize(10.5), style.Font("monospace"), style.TextColor(p.TextFaint), style.SingleLine(true)).Tooltip(c.project.URL)
 		})
 	})
-	c.aboutUpdateStatus(ctx)
-	ui.Row(ctx).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-		if c.labeledAction(ctx, iconRepository, "打开仓库", false).Clicked() {
-			c.openExternal(ctx, c.project.URL, "打开仓库")
-		}
-		if c.labeledAction(ctx, iconArrowRight, "问题反馈", false).Clicked() {
-			c.openExternal(ctx, c.project.IssuesURL, "打开问题反馈")
-		}
-		ui.Box(ctx).Grow(1)
+	c.aboutUpdateStatus()
+	ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Center)).Children(func() {
+		c.labeledAction(iconRepository, "打开仓库", false).OnClick(func() {
+			c.openExternal(c.project.URL, "打开仓库")
+		})
+		c.labeledAction(iconArrowRight, "问题反馈", false).OnClick(func() {
+			c.openExternal(c.project.IssuesURL, "打开问题反馈")
+		})
+		ui.Box().Style(style.Grow(1))
 		checking := c.update.state == updateChecking || c.options.UpdateChecker == nil
-		if c.labeledAction(ctx, iconRefresh, "检查更新", true).Disabled(checking).Clicked() {
+		c.labeledAction(iconRefresh, "检查更新", true).Disabled(checking).OnClick(func() {
 			c.checkForUpdates()
-		}
+		})
 	})
 }
 
-func (c *Controller) aboutUpdateStatus(ctx *ui.Context) {
+func (c *Controller) aboutUpdateStatus() {
 	p := c.colors()
 	tone, fill := p.TextMuted, p.SurfaceAlt
 	switch c.update.state {
@@ -967,10 +1006,13 @@ func (c *Controller) aboutUpdateStatus(ctx *ui.Context) {
 	if c.options.UpdateChecker == nil {
 		tone, fill = p.TextMuted, p.SurfaceAlt
 	}
-	ui.Row(ctx).FillWidth().Padding(12, 14).Radius(12).Background(fill).
-		Border(1, tone.Alpha(0.16)).AlignItems(ui.Center).Gap(10).Children(func() {
+	// TODO(mygo 1.0): .Background(fill) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	// TODO(mygo 1.0): .Border(tone.Alpha(0.16)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderWidth(func() … {…}), s.BorderColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	ui.Row().Style(style.Width(style.Fill), style.Padding(12, 14), style.Radius(12), style.Background(fill), style.BorderWidth(1), style.BorderColor(tone.Alpha(0.16)), style.Align(style.Center), style.Gap(10)).Children(func() {
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if c.update.state == updateChecking {
-			ui.Spinner(ctx).Size(16, 16).TextColor(tone)
+			// TODO(mygo 1.0): .TextColor(tone) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Spinner().Style(style.Width(16), style.Height(16), style.TextColor(tone))
 		} else {
 			icon := iconRefresh
 			switch c.update.state {
@@ -979,26 +1021,30 @@ func (c *Controller) aboutUpdateStatus(ctx *ui.Context) {
 			case updateNoRelease, updateUnknown, updateFailed:
 				icon = iconAlert
 			}
-			ui.Icon(ctx, icon).FontSize(16).TextColor(tone)
+			// TODO(mygo 1.0): .TextColor(tone) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Icon(icon).Style(style.FontSize(16), style.TextColor(tone))
 		}
-		ui.Column(ctx).Grow(1).MinWidth(0).Gap(2).Children(func() {
-			ui.Text(ctx, c.updateTitle()).FontSize(12).FontWeight(650).TextColor(tone).SingleLine()
-			ui.Text(ctx, c.updateDetail()).FontSize(10.5).TextColor(p.TextMuted).SingleLine().Tooltip(c.updateDetail())
+		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
+			// TODO(mygo 1.0): .TextColor(tone) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(c.updateTitle()).Style(style.FontSize(12), style.FontWeight(650), style.TextColor(tone), style.SingleLine(true))
+			// TODO(mygo 1.0): .TextColor(p.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(c.updateDetail()).Style(style.FontSize(10.5), style.TextColor(p.TextMuted), style.SingleLine(true)).Tooltip(c.updateDetail())
 		})
 		switch c.update.state {
 		case updateAvailable, updateUnknown:
-			if c.tonedAction(ctx, iconArrowRight, "查看版本", tone, fill).Clicked() {
-				c.openExternal(ctx, c.updateReleaseURL(), "打开发布版本")
-			}
+			c.tonedAction(iconArrowRight, "查看版本", tone, fill).OnClick(func() {
+				c.openExternal(c.updateReleaseURL(), "打开发布版本")
+			})
 		case updateNoRelease:
-			if c.tonedAction(ctx, iconArrowRight, "发布记录", tone, fill).Clicked() {
-				c.openExternal(ctx, c.project.ReleasesURL, "打开发布记录")
-			}
+			c.tonedAction(iconArrowRight, "发布记录", tone, fill).OnClick(func() {
+				c.openExternal(c.project.ReleasesURL, "打开发布记录")
+			})
 		}
 	})
 }
 
-func (c *Controller) openExternal(ctx *ui.Context, url, action string) {
+func (c *Controller) openExternal(url, action string) {
+	ctx := ui.Current()
 	ctx.OpenURLThen(url, func(err error) {
 		if err != nil {
 			c.setNotice(action+"失败："+err.Error(), true)
@@ -1038,7 +1084,7 @@ func egressOptionLabel(ref control.EgressRef, s snapshot) string {
 	return ref.ID
 }
 
-func (c *Controller) routeLayerTable(ctx *ui.Context) {
+func (c *Controller) routeLayerTable() {
 	p := c.colors()
 	layers := c.snapshot.Routes.Layers
 	cols := []ui.TableColumn{
@@ -1050,46 +1096,48 @@ func (c *Controller) routeLayerTable(ctx *ui.Context) {
 		{Title: "启用", Width: 70, Fixed: true},
 		{Title: "操作", Width: 64, Fixed: true},
 	}
-	state := c.tableState("route-layers")
-	ui.Table(ctx, state, cols, len(layers), func(row, col int) {
+	rowTable(tableOf(layers, cols), func(row, col int) {
 		layer := layers[row]
 		definition, _ := control.RouteLayerDefinitionByID(layer.ID)
 		match := layer.EffectiveMatch(definition)
 		switch col {
 		case 0:
-			ui.Column(ctx).Gap(2).Children(func() {
-				ui.Text(ctx, definition.Name).FontSize(12.5).FontWeight(600).SingleLine()
-				ui.Text(ctx, definition.Description).FontSize(10.5).TextColor(p.TextMuted).SingleLine().Tooltip(definition.Description)
+			ui.Column().Style(style.Gap(2)).Children(func() {
+				ui.Text(definition.Name).Style(style.FontSize(12.5), style.FontWeight(600), style.SingleLine(true))
+				// TODO(mygo 1.0): .TextColor(p.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(definition.Description).Style(style.FontSize(10.5), style.TextColor(p.TextMuted), style.SingleLine(true)).Tooltip(definition.Description)
 			})
 		case 1:
 			text := routeMatchSummary(match)
 			if layer.Match != nil {
 				text += " · 自定义"
 			}
-			ui.Text(ctx, text).FontSize(11.5).TextColor(p.TextMuted).SingleLine().Tooltip(text)
+			// TODO(mygo 1.0): .TextColor(p.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(text).Style(style.FontSize(11.5), style.TextColor(p.TextMuted), style.SingleLine(true)).Tooltip(text)
 		case 2:
-			c.smallPill(ctx, routeActionLabel(string(layer.Action)), p.Sky, p.SurfaceAlt)
+			c.smallPill(routeActionLabel(string(layer.Action)), p.Sky, p.SurfaceAlt)
 		case 3:
 			text := routeLayerTargetLabel(c.snapshot.Routes, layer, c.snapshot)
-			ui.Text(ctx, text).FontSize(11.5).TextColor(p.TextMuted).SingleLine().Tooltip(text)
+			// TODO(mygo 1.0): .TextColor(p.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(text).Style(style.FontSize(11.5), style.TextColor(p.TextMuted), style.SingleLine(true)).Tooltip(text)
 		case 4:
 			status := boolLabel(layer.Enabled, "启用", "停用")
 			tone, fill := p.Success, p.SuccessSoft
 			if !layer.Enabled {
 				tone, fill = p.TextMuted, p.SurfaceAlt
 			}
-			c.smallPill(ctx, status, tone, fill)
+			c.smallPill(status, tone, fill)
 		case 5:
 			enabled := layer.Enabled
-			if ui.Switch(ctx, &enabled).Label("启用 " + definition.Name).Changed() {
+			switchBool(&enabled, "启用 "+definition.Name, func(bool) {
 				c.patchRouteLayer(layer.ID, control.RouteLayerPatch{Enabled: &enabled})
-			}
+			})
 		case 6:
-			if c.iconAction(ctx, iconEdit, "编辑策略层 "+definition.Name, false).Clicked() {
+			c.iconAction(iconEdit, "编辑策略层 "+definition.Name, false).OnClick(func() {
 				c.openEditor(editorRouteLayer, layer.ID)
-			}
+			})
 		}
-	}).Grow(1).Height(c.tableHeightForRows(ctx, len(layers)))
+	}).Style(style.Grow(1), style.Height(c.tableHeightForRows(len(layers))))
 }
 func routeLayerTargetLabel(routes control.RouteProfile, layer control.RouteLayer, s snapshot) string {
 	switch layer.Action {

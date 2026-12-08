@@ -4,101 +4,118 @@ import (
 	"fmt"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/xuthus5/boxd/control"
 )
 
-func (c *Controller) terminalPage(ctx *ui.Context) {
+func (c *Controller) terminalPage() {
 	p := c.colors()
-	c.pageScroll(ctx, func() {
+	c.pageScroll(func() {
 		access := c.snapshot.Terminal
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if !access.Configured {
-			c.card(ctx, "terminal-empty", func() {
-				c.sectionHeader(ctx, "终端代理", "把当前 Mixed 入口转换成可复制的 HTTP / HTTPS 代理命令", nil)
-				c.emptyState(ctx, "还没有可用的 Mixed 入口", "启用 Mixed 入口并配置监听地址后，这里会生成终端代理命令。", func() {
-					if c.labeledAction(ctx, iconSettings, "前往入口设置", true).Clicked() {
+			c.card("terminal-empty", func() {
+				c.sectionHeader("终端代理", "把当前 Mixed 入口转换成可复制的 HTTP / HTTPS 代理命令", nil)
+				c.emptyState("还没有可用的 Mixed 入口", "启用 Mixed 入口并配置监听地址后，这里会生成终端代理命令。", func() {
+					c.labeledAction(iconSettings, "前往入口设置", true).OnClick(func() {
 						c.show(pageSettings)
-					}
+					})
 				})
 				if access.Error != "" {
-					ui.Text(ctx, access.Error).FontSize(11.5).TextColor(p.TextMuted).Wrap()
+					// TODO(mygo 1.0): .TextColor(p.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text(access.Error).Style(s.FontSize(11.5), s.TextColor(p.TextMuted))
 				}
 			})
 			return
 		}
 
-		c.card(ctx, "terminal-workspace", func() {
-			c.sectionHeader(ctx, "终端代理命令", "命令只写入剪贴板，不会执行任何 Shell 或系统命令", func() {
+		c.card("terminal-workspace", func() {
+			c.sectionHeader("终端代理命令", "命令只写入剪贴板，不会执行任何 Shell 或系统命令", func() {
 				if access.Source != nil {
-					c.smallPill(ctx, access.Source.Name, p.Accent, p.AccentSoft)
+					c.smallPill(access.Source.Name, p.Accent, p.AccentSoft)
 				}
 			})
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if access.Error != "" {
-				ui.Row(ctx).FillWidth().Padding(11, 12).Radius(10).Background(p.DangerSoft).
-					Border(1, p.Danger.Alpha(0.18)).AlignItems(ui.Center).Gap(9).Children(func() {
-					ui.Icon(ctx, iconAlert).FontSize(15).TextColor(p.Danger)
-					ui.Text(ctx, access.Error).FontSize(11.5).TextColor(p.Danger).Grow(1).Wrap()
+				// TODO(mygo 1.0): .Background(p.DangerSoft) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				// TODO(mygo 1.0): .Border(p.Danger.Alpha(0.18)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderWidth(func() … {…}), s.BorderColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Row().Style(s.Width(s.Fill), s.Padding(11, 12), s.Radius(10), s.Background(p.DangerSoft), s.BorderWidth(1), s.BorderColor(p.Danger.Alpha(0.18)), s.Align(s.Center), s.Gap(9)).Children(func() {
+					// TODO(mygo 1.0): .TextColor(p.Danger) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Icon(iconAlert).Style(s.FontSize(15), s.TextColor(p.Danger))
+					// TODO(mygo 1.0): .TextColor(p.Danger) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text(access.Error).Style(s.FontSize(11.5), s.TextColor(p.Danger), s.Grow(1))
 				})
 			}
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if access.Source != nil {
-				ui.Row(ctx).FillWidth().AlignItems(ui.Center).Gap(12).Children(func() {
-					ui.Column(ctx).Grow(1).Gap(3).Children(func() {
-						ui.Text(ctx, "监听地址").FontSize(10.5).FontWeight(600).TextColor(p.TextFaint).SingleLine()
-						ui.Text(ctx, listenAddressLabel(access.Source.Listen)).FontSize(12).Font("monospace").TextColor(p.TextMuted).SingleLine()
+				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(12)).Children(func() {
+					ui.Column().Style(s.Grow(1), s.Gap(3)).Children(func() {
+						// TODO(mygo 1.0): .TextColor(p.TextFaint) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+						ui.Text("监听地址").Style(s.FontSize(10.5), s.FontWeight(600), s.TextColor(p.TextFaint), s.SingleLine(true))
+						// TODO(mygo 1.0): .TextColor(p.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+						ui.Text(listenAddressLabel(access.Source.Listen)).Style(s.FontSize(12), s.Font("monospace"), s.TextColor(p.TextMuted), s.SingleLine(true))
 					})
-					ui.Column(ctx).Gap(3).AlignItems(ui.End).Children(func() {
-						ui.Text(ctx, "检测时间").FontSize(10.5).FontWeight(600).TextColor(p.TextFaint).SingleLine()
-						ui.Text(ctx, terminalTimeLabel(access.CheckedAt)).FontSize(11.5).TextColor(p.TextMuted).SingleLine()
+					ui.Column().Style(s.Gap(3), s.Align(s.End)).Children(func() {
+						// TODO(mygo 1.0): .TextColor(p.TextFaint) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+						ui.Text("检测时间").Style(s.FontSize(10.5), s.FontWeight(600), s.TextColor(p.TextFaint), s.SingleLine(true))
+						// TODO(mygo 1.0): .TextColor(p.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+						ui.Text(terminalTimeLabel(access.CheckedAt)).Style(s.FontSize(11.5), s.TextColor(p.TextMuted), s.SingleLine(true))
 					})
 				})
 			}
 			if len(access.Endpoints) > 0 {
 				endpoint, ok := c.selectedTerminalEndpoint(access)
-				c.terminalFamilyTabs(ctx, access)
+				c.terminalFamilyTabs(access)
 				if !ok {
-					c.emptyState(ctx, "没有可用的代理地址", "检查 Mixed 监听地址与本机默认路由后重新检测。", nil)
+					c.emptyState("没有可用的代理地址", "检查 Mixed 监听地址与本机默认路由后重新检测。", nil)
 					return
 				}
-				c.terminalEndpointCard(ctx, endpoint)
+				c.terminalEndpointCard(endpoint)
 			}
-			c.sectionDivider(ctx)
-			ui.Row(ctx).FillWidth().AlignItems(ui.Start).Gap(8).Children(func() {
-				ui.Icon(ctx, iconAlert).FontSize(13).TextColor(p.TextFaint)
-				ui.Text(ctx, terminalFamilyHint(access)).FontSize(10.5).TextColor(p.TextFaint).Grow(1).Wrap().LineHeight(1.5)
+			c.sectionDivider()
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Start), s.Gap(8)).Children(func() {
+				// TODO(mygo 1.0): .TextColor(p.TextFaint) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Icon(iconAlert).Style(s.FontSize(13), s.TextColor(p.TextFaint))
+				// TODO(mygo 1.0): .TextColor(p.TextFaint) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(terminalFamilyHint(access)).Style(s.FontSize(10.5), s.TextColor(p.TextFaint), s.Grow(1), s.LineHeight(1.5))
 			})
 		})
 	})
 }
 
-func (c *Controller) terminalFamilyTabs(ctx *ui.Context, access control.TerminalAccess) {
+func (c *Controller) terminalFamilyTabs(access control.TerminalAccess) {
 	p := c.colors()
-	ui.Row(ctx).FillWidth().Gap(8).Children(func() {
+	ui.Row().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
 		for _, endpoint := range access.Endpoints {
 			endpoint := endpoint
 			selected := endpoint.Family == c.terminalFamily
-			button := ui.ButtonBase(ctx).Key("terminal-family-"+string(endpoint.Family)).
-				Label(terminalFamilyName(endpoint.Family)).Height(38).Padding(0, 12).Radius(9).
-				Gap(8).AlignItems(ui.Center)
+			button := ui.ButtonBase().Key("terminal-family-"+string(endpoint.Family)).
+				Label(terminalFamilyName(endpoint.Family)).Style(s.Height(38), s.Padding(0, 12), s.Radius(9), s.Gap(8), s.Align(s.Center))
 			if selected {
-				button.Background(p.AccentSoft).Border(1, p.Accent.Alpha(0.2)).TextColor(p.Accent)
+				button.Style(s.Background(p.AccentSoft), s.BorderWidth(1), s.BorderColor(p.Accent.Alpha(0.2)), s.TextColor(p.Accent))
 			} else {
-				button.Background(p.SurfaceAlt).Border(1, p.BorderSoft).TextColor(p.TextMuted)
+				button.Style(s.Background(p.SurfaceAlt), s.BorderWidth(1), s.BorderColor(p.BorderSoft), s.TextColor(p.TextMuted))
 			}
 			button.Children(func() {
 				tone := p.TextFaint
 				if endpoint.Available {
 					tone = p.Success
 				}
-				ui.Box(ctx).Size(6, 6).Radius(6).Background(tone)
-				ui.Text(ctx, terminalFamilyName(endpoint.Family)).FontSize(12).FontWeight(600).SingleLine()
+				// TODO(mygo 1.0): .Background(tone) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Box().Style(s.Width(6), s.Height(6), s.Radius(6), s.Background(tone))
+				ui.Text(terminalFamilyName(endpoint.Family)).Style(s.FontSize(12), s.FontWeight(600), s.SingleLine(true))
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if selected {
-					ui.Text(ctx, endpoint.URL).FontSize(10).Font("monospace").TextColor(p.TextMuted).SingleLine()
+					// TODO(mygo 1.0): .TextColor(p.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text(endpoint.URL).Style(s.FontSize(10), s.Font("monospace"), s.TextColor(p.TextMuted), s.SingleLine(true))
 				}
 			})
-			if button.Clicked() {
+			// TODO(mygo 1.0): this handler changes c.terminalFamily, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			button.OnClick(func() {
 				c.terminalFamily = endpoint.Family
 				c.invalidate()
-			}
+			})
 		}
 	})
 }
@@ -131,25 +148,26 @@ func (c *Controller) selectedTerminalEndpoint(access control.TerminalAccess) (co
 	return control.TerminalEndpoint{}, false
 }
 
-func (c *Controller) terminalEndpointCard(ctx *ui.Context, endpoint control.TerminalEndpoint) {
+func (c *Controller) terminalEndpointCard(endpoint control.TerminalEndpoint) {
 	p := c.colors()
-	ui.Column(ctx).FillWidth().Gap(12).Children(func() {
-		ui.Row(ctx).FillWidth().AlignItems(ui.Center).Gap(10).Children(func() {
-			ui.Column(ctx).Grow(1).Gap(2).Children(func() {
-				ui.Text(ctx, terminalFamilyName(endpoint.Family)+" 代理地址").FontSize(12).FontWeight(650).SingleLine()
-				ui.Text(ctx, endpoint.URL).FontSize(12).Font("monospace").TextColor(p.TextMuted).SingleLine().Tooltip(endpoint.URL)
+	ui.Column().Style(s.Width(s.Fill), s.Gap(12)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10)).Children(func() {
+			ui.Column().Style(s.Grow(1), s.Gap(2)).Children(func() {
+				ui.Text(terminalFamilyName(endpoint.Family)+" 代理地址").Style(s.FontSize(12), s.FontWeight(650), s.SingleLine(true))
+				// TODO(mygo 1.0): .TextColor(p.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(endpoint.URL).Style(s.FontSize(12), s.Font("monospace"), s.TextColor(p.TextMuted), s.SingleLine(true)).Tooltip(endpoint.URL)
 			})
-			c.smallPill(ctx, func() string {
+			c.smallPill(func() string {
 				if endpoint.Available {
 					return "可用"
 				}
 				return "不可用"
-			}(), func() ui.Color {
+			}(), func() s.Color {
 				if endpoint.Available {
 					return p.Success
 				}
 				return p.Warning
-			}(), func() ui.Color {
+			}(), func() s.Color {
 				if endpoint.Available {
 					return p.SuccessSoft
 				}
@@ -157,32 +175,40 @@ func (c *Controller) terminalEndpointCard(ctx *ui.Context, endpoint control.Term
 			}())
 		})
 		if !endpoint.Available {
-			ui.Text(ctx, terminalValueOrDefault(endpoint.Reason, "当前地址族没有可用的出口地址")).FontSize(11.5).
-				TextColor(p.Warning).Wrap()
+			// TODO(mygo 1.0): .TextColor(p.Warning) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(terminalValueOrDefault(endpoint.Reason, "当前地址族没有可用的出口地址")).Style(s.FontSize(11.5), s.TextColor(p.Warning))
 			return
 		}
 		for _, command := range endpoint.Commands {
-			c.terminalCommandRow(ctx, command)
+			c.terminalCommandRow(command)
 		}
 	})
 }
 
-func (c *Controller) terminalCommandRow(ctx *ui.Context, command control.TerminalCommand) {
+func (c *Controller) terminalCommandRow(command control.TerminalCommand) {
 	p := c.colors()
-	ui.Column(ctx).FillWidth().Padding(12, 13).Radius(10).Background(p.SurfaceAlt).Border(1, p.BorderSoft).Gap(8).Children(func() {
-		ui.Row(ctx).FillWidth().AlignItems(ui.Center).Gap(10).Children(func() {
-			ui.Text(ctx, command.Label).FontSize(11.5).FontWeight(650).Grow(1).SingleLine()
-			button := ui.ButtonBase(ctx).Key("terminal-copy-"+command.ID).Label("复制 "+command.Label).
-				Height(28).Padding(0, 10).Radius(7).Background(p.Surface).Border(1, p.Border).TextColor(p.TextMuted)
+	// TODO(mygo 1.0): .Background(p.SurfaceAlt) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	// TODO(mygo 1.0): .Border(p.BorderSoft) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderWidth(func() … {…}), s.BorderColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	ui.Column().Style(s.Width(s.Fill), s.Padding(12, 13), s.Radius(10), s.Background(p.SurfaceAlt), s.BorderWidth(1), s.BorderColor(p.BorderSoft), s.Gap(8)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10)).Children(func() {
+			ui.Text(command.Label).Style(s.FontSize(11.5), s.FontWeight(650), s.Grow(1), s.SingleLine(true))
+			// TODO(mygo 1.0): .Background(p.Surface) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			// TODO(mygo 1.0): .Border(p.Border) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderWidth(func() … {…}), s.BorderColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			// TODO(mygo 1.0): .TextColor(p.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			button := ui.ButtonBase().Key("terminal-copy-"+command.ID).Label("复制 "+command.Label).
+				Style(s.Height(28), s.Padding(0, 10), s.Radius(7), s.Background(p.Surface), s.BorderWidth(1), s.BorderColor(p.Border), s.TextColor(p.TextMuted))
 			button.Children(func() {
-				ui.Icon(ctx, iconCopy).FontSize(13).TextColor(p.TextMuted)
-				ui.Text(ctx, "复制").FontSize(11).FontWeight(600).TextColor(p.TextMuted)
+				// TODO(mygo 1.0): .TextColor(p.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Icon(iconCopy).Style(s.FontSize(13), s.TextColor(p.TextMuted))
+				// TODO(mygo 1.0): .TextColor(p.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text("复制").Style(s.FontSize(11), s.FontWeight(600), s.TextColor(p.TextMuted))
 			})
-			if button.Clicked() {
+			button.OnClick(func() {
 				c.copyTerminalCommand(command.Label, command.Command)
-			}
+			})
 		})
-		ui.Text(ctx, command.Command).FontSize(10.5).Font("monospace").TextColor(p.TextMuted).Wrap().LineHeight(1.55)
+		// TODO(mygo 1.0): .TextColor(p.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(command.Command).Style(s.FontSize(10.5), s.Font("monospace"), s.TextColor(p.TextMuted), s.LineHeight(1.55))
 	})
 }
 

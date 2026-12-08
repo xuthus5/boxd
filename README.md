@@ -505,7 +505,7 @@ Xvfb :99 -screen 0 1600x1000x24 -nolisten tcp &
 DISPLAY=:99 MYGO_AUTOMATION=/tmp/boxd-desktop.sock \
   ./bin/boxd-desktop-e2e -data-dir /tmp/boxd-desktop-e2e
 
-go install github.com/egoist/mygo/cmd/mygo-automation@v0.10.0
+go install github.com/egoist/mygo/cmd/mygo-automation@v1.0.0-beta.6
 mygo-automation open --socket /tmp/boxd-desktop.sock
 mygo-automation snapshot -i
 mygo-automation screenshot test-results/desktop/overview.png

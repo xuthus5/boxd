@@ -6,72 +6,86 @@ import (
 	"strings"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
-func (c *Controller) card(ctx *ui.Context, key string, fn func()) ui.Element {
+func (c *Controller) card(key string, fn func()) ui.Element {
 	p := c.colors()
-	return ui.Column(ctx).Key(key).FillWidth().MinWidth(0).Background(p.Surface).Border(1, p.Border).Radius(14).
-		Padding(20).Gap(16).Children(fn)
+	// TODO(mygo 1.0): .Background(p.Surface) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	// TODO(mygo 1.0): .Border(p.Border) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderWidth(func() … {…}), s.BorderColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	return ui.Column().Key(key).Style(s.Width(s.Fill), s.MinWidth(0), s.Background(p.Surface), s.BorderWidth(1), s.BorderColor(p.Border), s.Radius(14), s.Padding(20), s.Gap(16)).Children(fn)
 }
 
-func (c *Controller) softCard(ctx *ui.Context, key string, fn func()) ui.Element {
+func (c *Controller) softCard(key string, fn func()) ui.Element {
 	p := c.colors()
-	return ui.Column(ctx).Key(key).FillWidth().MinWidth(0).Background(p.SurfaceAlt).Border(1, p.BorderSoft).Radius(12).
-		Padding(16).Gap(10).Children(fn)
+	// TODO(mygo 1.0): .Background(p.SurfaceAlt) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	// TODO(mygo 1.0): .Border(p.BorderSoft) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderWidth(func() … {…}), s.BorderColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	return ui.Column().Key(key).Style(s.Width(s.Fill), s.MinWidth(0), s.Background(p.SurfaceAlt), s.BorderWidth(1), s.BorderColor(p.BorderSoft), s.Radius(12), s.Padding(16), s.Gap(10)).Children(fn)
 }
 
-func (c *Controller) sectionHeader(ctx *ui.Context, title, subtitle string, actions func()) {
-	ui.Row(ctx).FillWidth().AlignItems(ui.Center).Gap(12).Children(func() {
-		ui.Column(ctx).Grow(1).Gap(4).Children(func() {
-			ui.Text(ctx, title).FontSize(15).FontWeight(660).SingleLine()
+func (c *Controller) sectionHeader(title, subtitle string, actions func()) {
+	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(12)).Children(func() {
+		ui.Column().Style(s.Grow(1), s.Gap(4)).Children(func() {
+			ui.Text(title).Style(s.FontSize(15), s.FontWeight(660), s.SingleLine(true))
 			if subtitle != "" {
-				ui.Text(ctx, subtitle).FontSize(11.5).TextColor(c.colors().TextMuted).SingleLine()
+				// TODO(mygo 1.0): .TextColor(c.colors().TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(subtitle).Style(s.FontSize(11.5), s.TextColor(c.colors().TextMuted), s.SingleLine(true))
 			}
 		})
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if actions != nil {
-			ui.Row(ctx).Gap(8).AlignItems(ui.Center).Children(actions)
+			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(actions)
 		}
 	})
 }
 
-func (c *Controller) sectionDivider(ctx *ui.Context) {
-	ui.Box(ctx).FillWidth().Height(1).Background(c.colors().BorderSoft)
+func (c *Controller) sectionDivider() {
+	// TODO(mygo 1.0): .Background(c.colors().BorderSoft) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(c.colors().BorderSoft))
 }
 
-func (c *Controller) compactStat(ctx *ui.Context, label, value, hint string, tone ui.Color) {
+func (c *Controller) compactStat(label, value, hint string, tone s.Color) {
 	p := c.colors()
-	ui.Column(ctx).Grow(1).Basis(0).MinWidth(0).Gap(7).Children(func() {
-		ui.Row(ctx).FillWidth().AlignItems(ui.Center).Gap(7).Children(func() {
-			ui.Box(ctx).Size(6, 6).Radius(6).Background(tone)
-			ui.Text(ctx, label).FontSize(11).FontWeight(600).TextColor(p.TextMuted).SingleLine()
+	ui.Column().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(7)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(7)).Children(func() {
+			ui.Box().Style(s.Width(6), s.Height(6), s.Radius(6), s.Background(tone))
+			// TODO(mygo 1.0): .TextColor(p.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(label).Style(s.FontSize(11), s.FontWeight(600), s.TextColor(p.TextMuted), s.SingleLine(true))
 		})
-		ui.Text(ctx, value).FontSize(23).FontWeight(700).SingleLine().Tooltip(value)
+		ui.Text(value).Style(s.FontSize(23), s.FontWeight(700), s.SingleLine(true)).Tooltip(value)
 		if hint != "" {
-			ui.Text(ctx, hint).FontSize(10.5).TextColor(p.TextFaint).SingleLine().Tooltip(hint)
+			// TODO(mygo 1.0): .TextColor(p.TextFaint) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(hint).Style(s.FontSize(10.5), s.TextColor(p.TextFaint), s.SingleLine(true)).Tooltip(hint)
 		}
 	})
 }
 
-func (c *Controller) verticalRule(ctx *ui.Context) {
-	ui.Box(ctx).Width(1).Height(54).Background(c.colors().BorderSoft)
+func (c *Controller) verticalRule() {
+	// TODO(mygo 1.0): .Background(c.colors().BorderSoft) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	ui.Box().Style(s.Width(1), s.Height(54), s.Background(c.colors().BorderSoft))
 }
 
-func (c *Controller) iconAction(ctx *ui.Context, icon *ui.SVG, label string, danger bool) ui.Element {
+func (c *Controller) iconAction(icon *ui.SVG, label string, danger bool) ui.Element {
 	p := c.colors()
-	button := ui.ButtonBase(ctx).Key("action-"+label).Label(label).Size(32, 32).Radius(9).Padding(0)
+	button := ui.ButtonBase().Key("action-"+label).Label(label).Style(s.Width(32), s.Height(32), s.Radius(9), s.Padding(0))
 	if danger {
-		button.Tooltip(label).TextColor(p.Danger).Background(p.DangerSoft)
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
+		button.Tooltip(label).Style(s.TextColor(p.Danger), s.Background(p.DangerSoft))
 	} else {
-		button.Tooltip(label).TextColor(p.TextMuted).Background(p.SurfaceAlt)
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
+		button.Tooltip(label).Style(s.TextColor(p.TextMuted), s.Background(p.SurfaceAlt))
 	}
 	return button.Children(func() {
-		ui.Icon(ctx, icon).FontSize(16).TextColor(func() ui.Color {
+		// TODO(mygo 1.0): .TextColor(func() s.Color { if danger { return p.Danger } return p.TextMuted }()) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Icon(icon).Style(s.FontSize(16), s.TextColor(func() s.Color {
 			if danger {
 				return p.Danger
 			}
 			return p.TextMuted
-		}())
+		}()))
 	})
 }
 
@@ -87,95 +101,99 @@ func tableActionColumnWidth(buttons int) float32 {
 	return float32(buttons*32+(buttons-1)*4) + 24
 }
 
-func (c *Controller) labeledAction(ctx *ui.Context, icon *ui.SVG, label string, primary bool) ui.Element {
+func (c *Controller) labeledAction(icon *ui.SVG, label string, primary bool) ui.Element {
 	p := c.colors()
-	button := ui.ButtonBase(ctx).Key("action-"+label).Label(label).Height(34).Padding(0, 13).Radius(9).
-		Gap(7).AlignItems(ui.Center)
+	button := ui.ButtonBase().Key("action-"+label).Label(label).Style(s.Height(34), s.Padding(0, 13), s.Radius(9), s.Gap(7), s.Align(s.Center))
 	if primary {
-		c.brandGradient(button).TextColor(p.AccentText)
+		// TODO(mygo 1.0): .TextColor(p.AccentText) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		c.brandGradient(button).Style(s.TextColor(p.AccentText))
 	} else {
-		button.Background(p.SurfaceAlt).Border(1, p.Border).TextColor(p.Text)
+		// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		button.Style(s.Background(p.SurfaceAlt), s.BorderWidth(1), s.BorderColor(p.Border), s.TextColor(p.Text))
 	}
 	return button.Children(func() {
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if icon != nil {
-			ui.Icon(ctx, icon).FontSize(15).TextColor(func() ui.Color {
+			// TODO(mygo 1.0): .TextColor(func() s.Color { if primary { return p.AccentText } return p.TextMuted }()) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Icon(icon).Style(s.FontSize(15), s.TextColor(func() s.Color {
 				if primary {
 					return p.AccentText
 				}
 				return p.TextMuted
-			}())
+			}()))
 		}
-		ui.Text(ctx, label).FontSize(12.5).FontWeight(600).SingleLine()
+		ui.Text(label).Style(s.FontSize(12.5), s.FontWeight(600), s.SingleLine(true))
 	})
 }
 
-func (c *Controller) tonedAction(ctx *ui.Context, icon *ui.SVG, label string, tone, fill ui.Color) ui.Element {
-	button := ui.ButtonBase(ctx).Key("action-"+label).Label(label).Height(34).Padding(0, 13).Radius(9).
-		Gap(7).AlignItems(ui.Center).Background(fill).Border(1, tone.Alpha(0.22)).TextColor(tone)
+func (c *Controller) tonedAction(icon *ui.SVG, label string, tone, fill s.Color) ui.Element {
+	// TODO(mygo 1.0): .Border(tone.Alpha(0.22)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderWidth(func() … {…}), s.BorderColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	button := ui.ButtonBase().Key("action-"+label).Label(label).Style(s.Height(34), s.Padding(0, 13), s.Radius(9), s.Gap(7), s.Align(s.Center), s.Background(fill), s.BorderWidth(1), s.BorderColor(tone.Alpha(0.22)), s.TextColor(tone))
 	return button.Children(func() {
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if icon != nil {
-			ui.Icon(ctx, icon).FontSize(15).TextColor(tone)
+			ui.Icon(icon).Style(s.FontSize(15), s.TextColor(tone))
 		}
-		ui.Text(ctx, label).FontSize(12.5).FontWeight(600).SingleLine().TextColor(tone)
+		ui.Text(label).Style(s.FontSize(12.5), s.FontWeight(600), s.SingleLine(true), s.TextColor(tone))
 	})
 }
 
-func (c *Controller) dangerAction(ctx *ui.Context, label string) ui.Element {
+func (c *Controller) dangerAction(label string) ui.Element {
 	p := c.colors()
-	return ui.ButtonBase(ctx).Key("danger-"+label).Label(label).Height(34).Padding(0, 13).Radius(9).
-		Background(p.DangerSoft).TextColor(p.Danger).Children(func() {
-		ui.Text(ctx, label).FontSize(12.5).FontWeight(600).SingleLine().TextColor(p.Danger)
+	// TODO(mygo 1.0): .Background(p.DangerSoft) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	// TODO(mygo 1.0): .TextColor(p.Danger) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	return ui.ButtonBase().Key("danger-"+label).Label(label).Style(s.Height(34), s.Padding(0, 13), s.Radius(9), s.Background(p.DangerSoft), s.TextColor(p.Danger)).Children(func() {
+		// TODO(mygo 1.0): .TextColor(p.Danger) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(label).Style(s.FontSize(12.5), s.FontWeight(600), s.SingleLine(true), s.TextColor(p.Danger))
 	})
 }
 
-func (c *Controller) smallPill(ctx *ui.Context, text string, tone ui.Color, fill ui.Color) {
-	ui.Row(ctx).Height(24).Padding(0, 8).Radius(7).Background(fill).AlignItems(ui.Center).Children(func() {
-		ui.Text(ctx, text).FontSize(10.5).FontWeight(650).TextColor(tone).SingleLine()
+func (c *Controller) smallPill(text string, tone s.Color, fill s.Color) {
+	ui.Row().Style(s.Height(24), s.Padding(0, 8), s.Radius(7), s.Background(fill), s.Align(s.Center)).Children(func() {
+		ui.Text(text).Style(s.FontSize(10.5), s.FontWeight(650), s.TextColor(tone), s.SingleLine(true))
 	})
 }
 
-func (c *Controller) emptyState(ctx *ui.Context, title, hint string, action func()) {
+func (c *Controller) emptyState(title, hint string, action func()) {
 	p := c.colors()
-	ui.Column(ctx).FillWidth().Padding(34, 18).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Row(ctx).Size(40, 40).Radius(12).Background(p.SurfaceAlt).Border(1, p.BorderSoft).
-			Justify(ui.Center).AlignItems(ui.Center).Children(func() {
-			ui.Icon(ctx, navIcon(c.page)).FontSize(18).TextColor(p.TextFaint)
+	ui.Column().Style(s.Width(s.Fill), s.Padding(34, 18), s.Gap(8), s.Align(s.Center)).Children(func() {
+		// TODO(mygo 1.0): .Background(p.SurfaceAlt) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		// TODO(mygo 1.0): .Border(p.BorderSoft) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderWidth(func() … {…}), s.BorderColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Row().Style(s.Width(40), s.Height(40), s.Radius(12), s.Background(p.SurfaceAlt), s.BorderWidth(1), s.BorderColor(p.BorderSoft), s.Justify(s.Center), s.Align(s.Center)).Children(func() {
+			// TODO(mygo 1.0): .TextColor(p.TextFaint) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Icon(navIcon(c.page)).Style(s.FontSize(18), s.TextColor(p.TextFaint))
 		})
-		ui.Text(ctx, title).FontSize(13).FontWeight(650).TextColor(p.Text)
-		ui.Text(ctx, hint).FontSize(12).TextColor(p.TextMuted).TextAlign(ui.Center).Wrap()
+		// TODO(mygo 1.0): .TextColor(p.Text) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(title).Style(s.FontSize(13), s.FontWeight(650), s.TextColor(p.Text))
+		// TODO(mygo 1.0): .TextColor(p.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(hint).Style(s.FontSize(12), s.TextColor(p.TextMuted), s.TextAlign(s.Center))
 		if action != nil {
 			action()
 		}
 	})
 }
 
-func (c *Controller) tableState(key string) *ui.ListState {
-	state := c.lists[key]
-	if state == nil {
-		state = &ui.ListState{}
-		c.lists[key] = state
-	}
-	state.RowHeight = 42
-	return state
+func tableCell(text string, color s.Color) {
+	ui.Text(text).Style(s.FontSize(12.5), s.SingleLine(true), s.TextColor(color)).Tooltip(text)
 }
 
-func tableCell(ctx *ui.Context, text string, color ui.Color) {
-	ui.Text(ctx, text).FontSize(12.5).SingleLine().TextColor(color).Tooltip(text)
+func tableMonoCell(text string, color s.Color) {
+	ui.Text(text).Style(s.FontSize(11.5), s.Font("monospace"), s.SingleLine(true), s.TextColor(color)).Tooltip(text)
 }
 
-func tableMonoCell(ctx *ui.Context, text string, color ui.Color) {
-	ui.Text(ctx, text).FontSize(11.5).Font("monospace").SingleLine().TextColor(color).Tooltip(text)
-}
-
-func (c *Controller) tableHeight(ctx *ui.Context) float32 {
-	_, h := ctx.Size()
+func (c *Controller) tableHeight() float32 {
+	ctx := ui.Current()
+	// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
+	h := ctx.Size().Get().Height
 	return max(300, h-300)
 }
 
-func (c *Controller) tableHeightForRows(ctx *ui.Context, rows int) float32 {
+func (c *Controller) tableHeightForRows(rows int) float32 {
 	const rowHeight = 42
 	contentHeight := float32(max(rows, 1)*rowHeight + 54)
-	return min(c.tableHeight(ctx), max(110, contentHeight))
+	return min(c.tableHeight(), max(110, contentHeight))
 }
 
 func humanBytes(value int64) string {
@@ -263,7 +281,7 @@ func oneLine(value string) string {
 	return strings.Join(strings.Fields(value), " ")
 }
 
-func logLevelColor(p palette, level string) ui.Color {
+func logLevelColor(p palette, level string) s.Color {
 	switch strings.ToLower(strings.TrimSpace(level)) {
 	case "trace":
 		return p.TextFaint

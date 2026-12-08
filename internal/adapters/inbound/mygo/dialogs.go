@@ -5,39 +5,40 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/xuthus5/boxd/control"
 )
 
-func (c *Controller) dialogs(ctx *ui.Context) {
-	c.editorDialog(ctx)
-	if c.deleteOpen {
-		switch ui.AlertDialog(ctx, &c.deleteOpen, "删除“"+c.deleteName+"”？", "此操作会立即写入控制面，并且无法撤销。", "取消", "删除") {
-		case 1:
-			c.confirmDelete()
-		}
-	}
+func (c *Controller) dialogs() {
+	c.editorDialog()
+	ui.AlertDialog(c.deleteOpenSig, "删除“"+c.deleteName+"”？", "此操作会立即写入控制面，并且无法撤销。",
+		ui.AlertButton{Label: "取消"},
+		ui.AlertButton{Label: "删除", Destructive: true, OnClick: c.confirmDelete})
 }
 
-func (c *Controller) editorDialog(ctx *ui.Context) {
-	if !c.editorOpen {
-		return
-	}
+func (c *Controller) editorDialog() {
+	ctx := ui.Current()
 	p := c.colors()
-	ui.Modal(ctx, &c.editorOpen, func() {
-		ui.Column(ctx).Width(editorWidth(c.editor.kind)).Gap(14).Padding(4).Children(func() {
-			ui.Row(ctx).FillWidth().AlignItems(ui.Center).Gap(10).Children(func() {
-				ui.Column(ctx).Grow(1).Gap(3).Children(func() {
-					ui.Text(ctx, editorTitle(c.editor)).FontSize(17).FontWeight(720).SingleLine()
-					ui.Text(ctx, editorHint(c.editor.kind)).FontSize(11).TextColor(p.TextMuted).SingleLine()
+	ui.Dialog(c.editorOpenSig, func(panel ui.Element) {
+		// TODO(mygo 1.0): .Width(editorWidth(c.editor.kind)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Column().Style(style.Width(editorWidth(c.editor.kind)), style.Gap(14), style.Padding(4)).Children(func() {
+			ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(10)).Children(func() {
+				ui.Column().Style(style.Grow(1), style.Gap(3)).Children(func() {
+					ui.Text(editorTitle(c.editor)).Style(style.FontSize(17), style.FontWeight(720), style.SingleLine(true))
+					// TODO(mygo 1.0): .TextColor(p.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text(editorHint(c.editor.kind)).Style(style.FontSize(11), style.TextColor(p.TextMuted), style.SingleLine(true))
 				})
-				closeButton := c.iconAction(ctx, iconClose, "关闭编辑器", false)
-				if closeButton.Clicked() {
+				closeButton := c.iconAction(iconClose, "关闭编辑器", false)
+				closeButton.OnClick(func() {
 					c.editorOpen = false
-				}
+					c.editorOpenSig.Set(false)
+				})
 			})
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if c.editor.kind == editorGroup || c.editor.kind == editorChain || c.editor.kind == editorRouteLayer || c.editor.kind == editorDNSRule {
-				_, height := ctx.Size()
+				// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
+				height := ctx.Size().Get().Height
 				limit := float32(520)
 				if c.editor.kind == editorChain {
 					limit = 420
@@ -46,22 +47,24 @@ func (c *Controller) editorDialog(ctx *ui.Context) {
 					limit = 560
 				}
 				bodyHeight := min(limit, max(float32(300), height-300))
-				ui.Scroll(ctx).Key("editor-body").FillWidth().Height(bodyHeight).Gap(14).Padding(0, 2, 8, 2).Children(func() {
-					c.editorFields(ctx)
+				// TODO(mygo 1.0): .Height(bodyHeight) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.ScrollView().Key("editor-body").Style(style.Width(style.Fill), style.Height(bodyHeight), style.Gap(14), style.Padding(0, 2, 8, 2)).Children(func() {
+					c.editorFields()
 				})
 			} else {
-				c.editorFields(ctx)
+				c.editorFields()
 			}
 			if c.editorErr != "" {
-				c.editorErrorBanner(ctx, c.editorErr)
+				c.editorErrorBanner(c.editorErr)
 			}
-			ui.Row(ctx).FillWidth().Justify(ui.End).Gap(8).Children(func() {
-				if c.labeledAction(ctx, nil, "取消", false).Clicked() {
+			ui.Row().Style(style.Width(style.Fill), style.Justify(style.End), style.Gap(8)).Children(func() {
+				c.labeledAction(nil, "取消", false).OnClick(func() {
 					c.editorOpen = false
-				}
-				if c.labeledAction(ctx, iconCheck, "保存", true).Clicked() {
+					c.editorOpenSig.Set(false)
+				})
+				c.labeledAction(iconCheck, "保存", true).OnClick(func() {
 					c.submitEditor()
-				}
+				})
 			})
 		})
 	})
@@ -153,141 +156,191 @@ func editorHint(kind editorKind) string {
 	}
 }
 
-func (c *Controller) editorFields(ctx *ui.Context) {
+func (c *Controller) editorFields() {
 	e := &c.editor
+	// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	switch e.kind {
 	case editorInbound:
-		ui.Field(ctx, "名称", func() { ui.TextInput(ctx, &e.name).AutoFocus().Label("名称") })
-		ui.Row(ctx).FillWidth().AlignItems(ui.Center).Gap(12).Children(func() {
-			c.smallPill(ctx, inboundKindLabel(e.inboundKind), c.colors().Sky, c.colors().SurfaceAlt)
-			ui.Column(ctx).Grow(1).Children(func() {
-				ui.Text(ctx, inboundKindHint(e.inboundKind)).FontSize(11).TextColor(c.colors().TextMuted).SingleLine()
+		ui.Field("名称", func() {
+			// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep e.name in a *ui.Signal and pass it
+			ui.TextInput(stringSignal(&e.name)).AutoFocus().Label("名称")
+		})
+		ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(12)).Children(func() {
+			c.smallPill(inboundKindLabel(e.inboundKind), c.colors().Sky, c.colors().SurfaceAlt)
+			ui.Column().Style(style.Grow(1)).Children(func() {
+				// TODO(mygo 1.0): .TextColor(c.colors().TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(inboundKindHint(e.inboundKind)).Style(style.FontSize(11), style.TextColor(c.colors().TextMuted), style.SingleLine(true))
 			})
-			ui.Text(ctx, "启用入口").FontSize(11.5).TextColor(c.colors().TextMuted)
-			ui.Switch(ctx, &e.enabled).Label("启用入口")
+			// TODO(mygo 1.0): .TextColor(c.colors().TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text("启用入口").Style(style.FontSize(11.5), style.TextColor(c.colors().TextMuted))
+			// TODO(mygo 1.0): ui.Switch takes a signal in 1.0, not a pointer: keep e.enabled in a *ui.Signal and pass it
+			// TODO(mygo 1.0): ui.Switch takes a label in 1.0, as Checkbox does: ui.Switch(on, "Label")
+			ui.Switch(boolSignal(&e.enabled), "启用入口")
 		})
 		if e.inboundKind == control.InboundKindMixed {
-			ui.Row(ctx).FillWidth().Gap(12).Children(func() {
-				ui.Column(ctx).Grow(1).Basis(0).Children(func() {
-					ui.Field(ctx, "监听地址", func() {
-						ui.TextInput(ctx, &e.listenHost).Placeholder("::").Label("监听地址")
+			ui.Row().Style(style.Width(style.Fill), style.Gap(12)).Children(func() {
+				ui.Column().Style(style.Grow(1), style.Basis(0)).Children(func() {
+					ui.Field("监听地址", func() {
+						// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep e.listenHost in a *ui.Signal and pass it
+						ui.TextInput(stringSignal(&e.listenHost)).Placeholder("::").Label("监听地址")
 					})
 				})
-				ui.Column(ctx).Width(140).Children(func() {
-					ui.Field(ctx, "监听端口", func() {
-						ui.TextInput(ctx, &e.listenPort).Placeholder("1090").Label("监听端口")
+				ui.Column().Style(style.Width(140)).Children(func() {
+					ui.Field("监听端口", func() {
+						// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep e.listenPort in a *ui.Signal and pass it
+						ui.TextInput(stringSignal(&e.listenPort)).Placeholder("1090").Label("监听端口")
 					})
 				})
 			})
-			ui.Text(ctx, ":: 表示同时监听 IPv4 和 IPv6；127.0.0.1 仅允许本机访问，0.0.0.0 监听全部 IPv4 地址。").
-				FontSize(10.5).TextColor(c.colors().TextFaint).Wrap().LineHeight(1.5)
-			ui.Row(ctx).FillWidth().AlignItems(ui.Center).Children(func() {
-				ui.Column(ctx).Grow(1).Gap(2).Children(func() {
-					ui.Text(ctx, "UDP 转发").FontSize(12.5).FontWeight(600).SingleLine()
-					ui.Text(ctx, "允许 SOCKS UDP Associate 通过入口转发").FontSize(10.5).TextColor(c.colors().TextFaint).SingleLine()
+			// TODO(mygo 1.0): .TextColor(c.colors().TextFaint) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(":: 表示同时监听 IPv4 和 IPv6；127.0.0.1 仅允许本机访问，0.0.0.0 监听全部 IPv4 地址。").
+				Style(style.FontSize(10.5), style.TextColor(c.colors().TextFaint), style.LineHeight(1.5))
+			ui.Row().Style(style.Width(style.Fill), style.Align(style.Center)).Children(func() {
+				ui.Column().Style(style.Grow(1), style.Gap(2)).Children(func() {
+					ui.Text("UDP 转发").Style(style.FontSize(12.5), style.FontWeight(600), style.SingleLine(true))
+					// TODO(mygo 1.0): .TextColor(c.colors().TextFaint) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text("允许 SOCKS UDP Associate 通过入口转发").Style(style.FontSize(10.5), style.TextColor(c.colors().TextFaint), style.SingleLine(true))
 				})
-				ui.Switch(ctx, &e.udp).Label("UDP 转发")
+				// TODO(mygo 1.0): ui.Switch takes a signal in 1.0, not a pointer: keep e.udp in a *ui.Signal and pass it
+				// TODO(mygo 1.0): ui.Switch takes a label in 1.0, as Checkbox does: ui.Switch(on, "Label")
+				ui.Switch(boolSignal(&e.udp), "UDP 转发")
 			})
 		} else {
-			ui.Row(ctx).FillWidth().Gap(12).Children(func() {
-				ui.Column(ctx).Grow(1).Basis(0).Children(func() {
-					ui.Field(ctx, "接口名称", func() {
-						ui.TextInput(ctx, &e.tunInterface).Placeholder("留空使用系统默认").Label("接口名称")
+			ui.Row().Style(style.Width(style.Fill), style.Gap(12)).Children(func() {
+				ui.Column().Style(style.Grow(1), style.Basis(0)).Children(func() {
+					ui.Field("接口名称", func() {
+						// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep e.tunInterface in a *ui.Signal and pass it
+						ui.TextInput(stringSignal(&e.tunInterface)).Placeholder("留空使用系统默认").Label("接口名称")
 					})
 				})
-				ui.Column(ctx).Width(130).Children(func() {
-					ui.Field(ctx, "MTU", func() { ui.TextInput(ctx, &e.tunMTU).Label("MTU") })
+				ui.Column().Style(style.Width(130)).Children(func() {
+					ui.Field("MTU", func() {
+						// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep e.tunMTU in a *ui.Signal and pass it
+						ui.TextInput(stringSignal(&e.tunMTU)).Label("MTU")
+					})
 				})
-				ui.Column(ctx).Width(150).Children(func() {
-					ui.Field(ctx, "协议栈", func() {
+				ui.Column().Style(style.Width(150)).Children(func() {
+					ui.Field("协议栈", func() {
 						labels := []string{"混合", "系统", "GVisor"}
 						values := []string{"mixed", "system", "gvisor"}
 						current := optionLabel(labels, values, e.tunStack)
-						selector := ui.Select(ctx, &current, labels).Label("协议栈")
-						if selector.Changed() {
+						selectString(&current, current, labels, "协议栈", func(string) {
 							e.tunStack = optionValueByLabel(labels, values, current)
-						}
+						})
 					})
 				})
 			})
-			ui.Field(ctx, "接口地址（每行一个 CIDR）", func() {
-				ui.TextArea(ctx, &e.tunAddresses).Height(76).Font("monospace").Label("接口地址")
+			ui.Field("接口地址（每行一个 CIDR）", func() {
+				// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep e.tunAddresses in a *ui.Signal and pass it
+				ui.TextArea(stringSignal(&e.tunAddresses)).Style(style.Height(76), style.Font("monospace")).Label("接口地址")
 			})
-			ui.Row(ctx).FillWidth().Gap(28).Children(func() {
-				ui.Row(ctx).AlignItems(ui.Center).Gap(10).Children(func() {
-					ui.Text(ctx, "自动路由").FontSize(11.5).TextColor(c.colors().TextMuted)
-					ui.Switch(ctx, &e.tunAutoRoute).Label("自动路由")
+			ui.Row().Style(style.Width(style.Fill), style.Gap(28)).Children(func() {
+				ui.Row().Style(style.Align(style.Center), style.Gap(10)).Children(func() {
+					// TODO(mygo 1.0): .TextColor(c.colors().TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text("自动路由").Style(style.FontSize(11.5), style.TextColor(c.colors().TextMuted))
+					// TODO(mygo 1.0): ui.Switch takes a signal in 1.0, not a pointer: keep e.tunAutoRoute in a *ui.Signal and pass it
+					// TODO(mygo 1.0): ui.Switch takes a label in 1.0, as Checkbox does: ui.Switch(on, "Label")
+					ui.Switch(boolSignal(&e.tunAutoRoute), "自动路由")
 				})
-				ui.Row(ctx).AlignItems(ui.Center).Gap(10).Children(func() {
-					ui.Text(ctx, "严格路由").FontSize(11.5).TextColor(c.colors().TextMuted)
-					ui.Switch(ctx, &e.tunStrictRoute).Label("严格路由")
+				ui.Row().Style(style.Align(style.Center), style.Gap(10)).Children(func() {
+					// TODO(mygo 1.0): .TextColor(c.colors().TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text("严格路由").Style(style.FontSize(11.5), style.TextColor(c.colors().TextMuted))
+					// TODO(mygo 1.0): ui.Switch takes a signal in 1.0, not a pointer: keep e.tunStrictRoute in a *ui.Signal and pass it
+					// TODO(mygo 1.0): ui.Switch takes a label in 1.0, as Checkbox does: ui.Switch(on, "Label")
+					ui.Switch(boolSignal(&e.tunStrictRoute), "严格路由")
 				})
 			})
-			ui.Text(ctx, "Windows 上启用 TUN 需要管理员权限；如果当前账户没有网络适配器权限，保存会自动回滚并给出错误。").
-				FontSize(10.5).TextColor(c.colors().TextFaint).Wrap().LineHeight(1.5)
+			// TODO(mygo 1.0): .TextColor(c.colors().TextFaint) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text("Windows 上启用 TUN 需要管理员权限；如果当前账户没有网络适配器权限，保存会自动回滚并给出错误。").
+				Style(style.FontSize(10.5), style.TextColor(c.colors().TextFaint), style.LineHeight(1.5))
 		}
 	case editorSubscription:
-		ui.Field(ctx, "名称", func() { ui.TextInput(ctx, &e.name).AutoFocus().Label("名称") })
-		ui.Field(ctx, "订阅地址", func() {
-			ui.TextInput(ctx, &e.url).Placeholder("https://example.com/subscription").Label("订阅地址")
+		ui.Field("名称", func() {
+			// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep e.name in a *ui.Signal and pass it
+			ui.TextInput(stringSignal(&e.name)).AutoFocus().Label("名称")
 		})
-		ui.Field(ctx, "同步间隔（秒）", func() { ui.TextInput(ctx, &e.interval).Label("同步间隔（秒）") })
-		ui.Row(ctx).FillWidth().AlignItems(ui.Center).Children(func() {
-			ui.Text(ctx, "启用此订阅").FontSize(11.5).TextColor(c.colors().TextMuted).Grow(1)
-			ui.Switch(ctx, &e.enabled).Label("启用此订阅")
+		ui.Field("订阅地址", func() {
+			// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep e.url in a *ui.Signal and pass it
+			ui.TextInput(stringSignal(&e.url)).Placeholder("https://example.com/subscription").Label("订阅地址")
+		})
+		ui.Field("同步间隔（秒）", func() {
+			// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep e.interval in a *ui.Signal and pass it
+			ui.TextInput(stringSignal(&e.interval)).Label("同步间隔（秒）")
+		})
+		ui.Row().Style(style.Width(style.Fill), style.Align(style.Center)).Children(func() {
+			// TODO(mygo 1.0): .TextColor(c.colors().TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text("启用此订阅").Style(style.FontSize(11.5), style.TextColor(c.colors().TextMuted), style.Grow(1))
+			// TODO(mygo 1.0): ui.Switch takes a signal in 1.0, not a pointer: keep e.enabled in a *ui.Signal and pass it
+			// TODO(mygo 1.0): ui.Switch takes a label in 1.0, as Checkbox does: ui.Switch(on, "Label")
+			ui.Switch(boolSignal(&e.enabled), "启用此订阅")
 		})
 	case editorNode:
-		ui.Field(ctx, "名称", func() { ui.TextInput(ctx, &e.name).AutoFocus().Label("名称") })
-		ui.Row(ctx).FillWidth().Gap(12).Children(func() {
-			ui.Column(ctx).Grow(1).Basis(0).Children(func() {
-				ui.Field(ctx, "协议", func() { protocolSelector(ctx, &e.protocol) })
+		ui.Field("名称", func() {
+			// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep e.name in a *ui.Signal and pass it
+			ui.TextInput(stringSignal(&e.name)).AutoFocus().Label("名称")
+		})
+		ui.Row().Style(style.Width(style.Fill), style.Gap(12)).Children(func() {
+			ui.Column().Style(style.Grow(1), style.Basis(0)).Children(func() {
+				ui.Field("协议", func() { protocolSelector(&e.protocol) })
 			})
-			ui.Column(ctx).Width(110).Children(func() {
-				ui.Field(ctx, "端口", func() { ui.TextInput(ctx, &e.port).Label("端口") })
+			ui.Column().Style(style.Width(110)).Children(func() {
+				ui.Field("端口", func() {
+					// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep e.port in a *ui.Signal and pass it
+					ui.TextInput(stringSignal(&e.port)).Label("端口")
+				})
 			})
 		})
-		ui.Field(ctx, "服务器地址", func() {
-			ui.TextInput(ctx, &e.server).Placeholder("example.com 或 203.0.113.1").Label("服务器地址")
+		ui.Field("服务器地址", func() {
+			// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep e.server in a *ui.Signal and pass it
+			ui.TextInput(stringSignal(&e.server)).Placeholder("example.com 或 203.0.113.1").Label("服务器地址")
 		})
-		ui.Row(ctx).FillWidth().AlignItems(ui.Center).Children(func() {
-			ui.Text(ctx, "允许 UDP").FontSize(11.5).TextColor(c.colors().TextMuted).Grow(1)
-			ui.Switch(ctx, &e.udp).Label("允许 UDP")
+		ui.Row().Style(style.Width(style.Fill), style.Align(style.Center)).Children(func() {
+			// TODO(mygo 1.0): .TextColor(c.colors().TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text("允许 UDP").Style(style.FontSize(11.5), style.TextColor(c.colors().TextMuted), style.Grow(1))
+			// TODO(mygo 1.0): ui.Switch takes a signal in 1.0, not a pointer: keep e.udp in a *ui.Signal and pass it
+			// TODO(mygo 1.0): ui.Switch takes a label in 1.0, as Checkbox does: ui.Switch(on, "Label")
+			ui.Switch(boolSignal(&e.udp), "允许 UDP")
 		})
-		ui.Field(ctx, "协议参数（JSON）", func() {
-			ui.TextArea(ctx, &e.options).Height(190).Font("monospace").Label("协议参数（JSON）")
+		ui.Field("协议参数（JSON）", func() {
+			// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep e.options in a *ui.Signal and pass it
+			ui.TextArea(stringSignal(&e.options)).Style(style.Height(190), style.Font("monospace")).Label("协议参数（JSON）")
 		})
 	case editorImportLinks:
-		ui.Row(ctx).FillWidth().Gap(12).AlignItems(ui.End).Children(func() {
-			ui.Column(ctx).Grow(1).Basis(0).Gap(6).Children(func() {
-				ui.Text(ctx, "导入到策略组").FontSize(11).FontWeight(600).TextColor(c.colors().TextMuted)
+		ui.Row().Style(style.Width(style.Fill), style.Gap(12), style.Align(style.End)).Children(func() {
+			ui.Column().Style(style.Grow(1), style.Basis(0), style.Gap(6)).Children(func() {
+				// TODO(mygo 1.0): .TextColor(c.colors().TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text("导入到策略组").Style(style.FontSize(11), style.FontWeight(600), style.TextColor(c.colors().TextMuted))
 				options, values := importGroupOptions(c.snapshot, e.groupID)
 				selected := optionLabel(options, values, e.groupID)
-				selector := ui.Select(ctx, &selected, options).Label("导入到策略组")
-				if selector.Changed() {
+				selectString(&selected, selected, options, "导入到策略组", func(string) {
 					e.groupID = optionValueByLabel(options, values, selected)
-				}
+				})
 			})
-			ui.Text(ctx, "留空时仅保存为未分组节点").FontSize(10.5).TextColor(c.colors().TextFaint).Padding(0, 0, 9, 0)
+			// TODO(mygo 1.0): .TextColor(c.colors().TextFaint) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text("留空时仅保存为未分组节点").Style(style.FontSize(10.5), style.TextColor(c.colors().TextFaint), style.Padding(0, 0, 9, 0))
 		})
-		ui.Field(ctx, "节点分享链接", func() {
-			ui.TextArea(ctx, &e.links).Height(250).Font("monospace").Placeholder("vless://...\nss://...").AutoFocus().Label("节点分享链接")
+		ui.Field("节点分享链接", func() {
+			// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep e.links in a *ui.Signal and pass it
+			ui.TextArea(stringSignal(&e.links)).Placeholder("vless://...\nss://...").Style(style.Height(250), style.Font("monospace")).AutoFocus().Label("节点分享链接")
 		})
 	case editorGroup:
-		c.groupEditorFields(ctx, e)
+		c.groupEditorFields(e)
 	case editorChain:
-		c.chainEditorFields(ctx, e)
+		c.chainEditorFields(e)
 	case editorRouteRule:
-		ui.Row(ctx).FillWidth().Gap(12).Children(func() {
-			ui.Column(ctx).Grow(1).Basis(0).Children(func() {
-				ui.Field(ctx, "规则名称", func() { ui.TextInput(ctx, &e.name).AutoFocus().Label("规则名称") })
+		ui.Row().Style(style.Width(style.Fill), style.Gap(12)).Children(func() {
+			ui.Column().Style(style.Grow(1), style.Basis(0)).Children(func() {
+				ui.Field("规则名称", func() {
+					// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep e.name in a *ui.Signal and pass it
+					ui.TextInput(stringSignal(&e.name)).AutoFocus().Label("规则名称")
+				})
 			})
-			ui.Column(ctx).Width(150).Children(func() {
-				ui.Field(ctx, "动作", func() {
+			ui.Column().Style(style.Width(150)).Children(func() {
+				ui.Field("动作", func() {
 					labels := []string{"指定出口", "直连", "拒绝"}
 					values := []string{string(control.RouteActionEgress), string(control.RouteActionDirect), string(control.RouteActionReject)}
 					current := routeActionLabel(e.action)
-					selector := ui.Select(ctx, &current, labels).Label("动作")
-					if selector.Changed() {
+					selectString(&current, current, labels, "动作", func(string) {
 						e.action = optionValueByLabel(labels, values, current)
 						switch control.RouteAction(e.action) {
 						case control.RouteActionDirect:
@@ -299,115 +352,138 @@ func (c *Controller) editorFields(ctx *ui.Context) {
 								e.egressKind, e.egressID = defaultEgressSelection(c.snapshot)
 							}
 						}
-					}
+					})
 				})
 			})
 		})
-		ui.Row(ctx).FillWidth().Gap(12).AlignItems(ui.End).Children(func() {
-			ui.Column(ctx).Grow(1).Basis(0).Children(func() {
-				ui.Field(ctx, "目标出口", func() {
+		ui.Row().Style(style.Width(style.Fill), style.Gap(12), style.Align(style.End)).Children(func() {
+			ui.Column().Style(style.Grow(1), style.Basis(0)).Children(func() {
+				ui.Field("目标出口", func() {
 					options := egressOptions(c.snapshot)
 					current := egressOptionLabel(control.EgressRef{Kind: control.EgressKind(e.egressKind), ID: e.egressID}, c.snapshot)
-					selector := ui.Select(ctx, &current, options).Label("目标出口")
-					selector.Disabled(e.action != string(control.RouteActionEgress))
-					if selector.Changed() {
+					selector := selectString(&current, current, options, "目标出口", func(string) {
 						ref := egressRefFromLabel(current, c.snapshot)
 						e.egressKind, e.egressID = string(ref.Kind), ref.ID
-					}
+					})
+					selector.Disabled(e.action != string(control.RouteActionEgress))
 				})
 			})
-			ui.Column(ctx).Gap(7).Padding(0, 0, 3, 0).Children(func() {
-				ui.Text(ctx, "停用规则").FontSize(10.5).TextColor(c.colors().TextMuted)
+			ui.Column().Style(style.Gap(7), style.Padding(0, 0, 3, 0)).Children(func() {
+				// TODO(mygo 1.0): .TextColor(c.colors().TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text("停用规则").Style(style.FontSize(10.5), style.TextColor(c.colors().TextMuted))
 				disabled := e.rule.Disabled
-				if ui.Switch(ctx, &disabled).Label("停用规则").Changed() {
+				switchBool(&disabled, "停用规则", func(bool) {
 					e.rule.Disabled = disabled
-				}
+				})
 			})
 		})
-		ui.Row(ctx).FillWidth().Gap(12).Children(func() {
-			ui.Column(ctx).Grow(1).Basis(0).Children(func() {
-				ui.Field(ctx, "域名（每行一个）", func() { ui.TextArea(ctx, &e.matchDomains).Height(86).Font("monospace").Label("域名") })
+		ui.Row().Style(style.Width(style.Fill), style.Gap(12)).Children(func() {
+			ui.Column().Style(style.Grow(1), style.Basis(0)).Children(func() {
+				ui.Field("域名（每行一个）", func() {
+					// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep e.matchDomains in a *ui.Signal and pass it
+					ui.TextArea(stringSignal(&e.matchDomains)).Style(style.Height(86), style.Font("monospace")).Label("域名")
+				})
 			})
-			ui.Column(ctx).Grow(1).Basis(0).Children(func() {
-				ui.Field(ctx, "域名后缀（每行一个）", func() { ui.TextArea(ctx, &e.matchSuffixes).Height(86).Font("monospace").Label("域名后缀") })
+			ui.Column().Style(style.Grow(1), style.Basis(0)).Children(func() {
+				ui.Field("域名后缀（每行一个）", func() {
+					// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep e.matchSuffixes in a *ui.Signal and pass it
+					ui.TextArea(stringSignal(&e.matchSuffixes)).Style(style.Height(86), style.Font("monospace")).Label("域名后缀")
+				})
 			})
 		})
-		ui.Row(ctx).FillWidth().Gap(12).Children(func() {
-			ui.Column(ctx).Grow(1).Basis(0).Children(func() {
-				ui.Field(ctx, "规则集（每行一个）", func() { ui.TextArea(ctx, &e.matchRuleSets).Height(72).Font("monospace").Label("规则集") })
-				ui.Text(ctx, "仅可引用已安装的规则集；停用的规则集会在保存时自动启用").FontSize(10).TextColor(c.colors().TextMuted)
+		ui.Row().Style(style.Width(style.Fill), style.Gap(12)).Children(func() {
+			ui.Column().Style(style.Grow(1), style.Basis(0)).Children(func() {
+				ui.Field("规则集（每行一个）", func() {
+					// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep e.matchRuleSets in a *ui.Signal and pass it
+					ui.TextArea(stringSignal(&e.matchRuleSets)).Style(style.Height(72), style.Font("monospace")).Label("规则集")
+				})
+				// TODO(mygo 1.0): .TextColor(c.colors().TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text("仅可引用已安装的规则集；停用的规则集会在保存时自动启用").Style(style.FontSize(10), style.TextColor(c.colors().TextMuted))
 			})
-			ui.Column(ctx).Width(160).Children(func() {
-				ui.Field(ctx, "端口（逗号分隔）", func() { ui.TextInput(ctx, &e.matchPorts).Label("端口") })
+			ui.Column().Style(style.Width(160)).Children(func() {
+				ui.Field("端口（逗号分隔）", func() {
+					// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep e.matchPorts in a *ui.Signal and pass it
+					ui.TextInput(stringSignal(&e.matchPorts)).Label("端口")
+				})
 			})
 		})
 	case editorRouteLayer:
-		c.routeLayerEditorFields(ctx)
+		c.routeLayerEditorFields()
 	case editorDNS:
-		ui.Field(ctx, "服务器地址", func() { ui.TextInput(ctx, &e.dnsServer.Address).AutoFocus().Label("服务器地址") })
-		ui.Row(ctx).FillWidth().Gap(12).Children(func() {
-			ui.Column(ctx).Grow(1).Basis(0).Children(func() {
-				ui.Field(ctx, "协议", func() {
+		ui.Field("服务器地址", func() {
+			// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep e.dnsServer.Address in a *ui.Signal and pass it
+			ui.TextInput(stringSignal(&e.dnsServer.Address)).AutoFocus().Label("服务器地址")
+		})
+		ui.Row().Style(style.Width(style.Fill), style.Gap(12)).Children(func() {
+			ui.Column().Style(style.Grow(1), style.Basis(0)).Children(func() {
+				ui.Field("协议", func() {
 					labels := []string{"UDP", "DoH", "DoT"}
 					values := []string{string(control.DNSProtocolUDP), string(control.DNSProtocolDoH), string(control.DNSProtocolDoT)}
 					current := strings.ToUpper(string(e.dnsServer.Protocol))
-					selector := ui.Select(ctx, &current, labels).Label("协议")
-					if selector.Changed() {
+					selectString(&current, current, labels, "协议", func(string) {
 						e.dnsServer.Protocol = control.DNSProtocol(optionValueByLabel(labels, values, current))
-					}
+					})
 				})
 			})
-			ui.Column(ctx).Grow(1).Basis(0).Children(func() {
-				ui.Field(ctx, "出口", func() {
+			ui.Column().Style(style.Grow(1), style.Basis(0)).Children(func() {
+				ui.Field("出口", func() {
 					labels := []string{"直连", "跟随路由", "指定出口"}
 					values := []string{string(control.DNSDetourDirect), string(control.DNSDetourRouteDefault), string(control.DNSDetourEgress)}
 					current := dnsDetourLabel(e.dnsServer.Detour)
-					selector := ui.Select(ctx, &current, labels).Label("出口")
-					if selector.Changed() {
+					selectString(&current, current, labels, "出口", func(string) {
 						e.dnsServer.Detour = control.DNSDetour(optionValueByLabel(labels, values, current))
-					}
+					})
 				})
 			})
-			ui.Column(ctx).Width(120).Children(func() {
-				ui.Field(ctx, "超时（秒）", func() {
-					timeout := strconv.Itoa(e.dnsServer.TimeoutSeconds)
-					ui.TextInput(ctx, &timeout).Label("超时（秒）")
-					if value, err := strconv.Atoi(timeout); err == nil {
-						e.dnsServer.TimeoutSeconds = value
-					}
+			ui.Column().Style(style.Width(120)).Children(func() {
+				ui.Field("超时（秒）", func() {
+					textInputApply(strconv.Itoa(e.dnsServer.TimeoutSeconds), func(v string) {
+						value, err := strconv.Atoi(strings.TrimSpace(v))
+						if err == nil {
+							e.dnsServer.TimeoutSeconds = value
+						}
+					}).Label("超时（秒）")
 				})
 			})
 		})
-		ui.Row(ctx).FillWidth().Gap(24).Children(func() {
-			ui.Row(ctx).AlignItems(ui.Center).Gap(10).Children(func() {
-				ui.Text(ctx, "启用槽位").FontSize(11.5).TextColor(c.colors().TextMuted)
-				ui.Switch(ctx, &e.dnsServer.Enabled).Label("启用槽位")
+		ui.Row().Style(style.Width(style.Fill), style.Gap(24)).Children(func() {
+			ui.Row().Style(style.Align(style.Center), style.Gap(10)).Children(func() {
+				// TODO(mygo 1.0): .TextColor(c.colors().TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text("启用槽位").Style(style.FontSize(11.5), style.TextColor(c.colors().TextMuted))
+				// TODO(mygo 1.0): ui.Switch takes a signal in 1.0, not a pointer: keep e.dnsServer.Enabled in a *ui.Signal and pass it
+				// TODO(mygo 1.0): ui.Switch takes a label in 1.0, as Checkbox does: ui.Switch(on, "Label")
+				ui.Switch(boolSignal(&e.dnsServer.Enabled), "启用槽位")
 			})
 			if e.dnsSlot == "default" {
-				ui.Row(ctx).AlignItems(ui.Center).Gap(10).Children(func() {
-					ui.Text(ctx, "沿用国外 DNS").FontSize(11.5).TextColor(c.colors().TextMuted)
-					ui.Switch(ctx, &e.dnsServer.FollowForeign).Label("沿用国外 DNS")
+				ui.Row().Style(style.Align(style.Center), style.Gap(10)).Children(func() {
+					// TODO(mygo 1.0): .TextColor(c.colors().TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text("沿用国外 DNS").Style(style.FontSize(11.5), style.TextColor(c.colors().TextMuted))
+					// TODO(mygo 1.0): ui.Switch takes a signal in 1.0, not a pointer: keep e.dnsServer.FollowForeign in a *ui.Signal and pass it
+					// TODO(mygo 1.0): ui.Switch takes a label in 1.0, as Checkbox does: ui.Switch(on, "Label")
+					ui.Switch(boolSignal(&e.dnsServer.FollowForeign), "沿用国外 DNS")
 				})
 			}
 		})
 	case editorDNSRule:
-		c.dnsRuleEditorFields(ctx)
+		c.dnsRuleEditorFields()
 	case editorRuleSet:
-		ui.Field(ctx, "名称", func() {
-			input := ui.TextInput(ctx, &e.name).Label("名称")
+		ui.Field("名称", func() {
+			// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep e.name in a *ui.Signal and pass it
+			input := ui.TextInput(stringSignal(&e.name)).Label("名称")
 			if e.builtin {
 				input.Disabled(true)
 			}
 		})
-		ui.Field(ctx, "来源 URL", func() {
-			input := ui.TextInput(ctx, &e.url).Label("来源 URL")
+		ui.Field("来源 URL", func() {
+			// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep e.url in a *ui.Signal and pass it
+			input := ui.TextInput(stringSignal(&e.url)).Label("来源 URL")
 			if e.builtin {
 				input.Disabled(true)
 			}
 		})
-		ui.Row(ctx).FillWidth().Gap(12).AlignItems(ui.End).Children(func() {
-			ui.Column(ctx).Grow(1).Basis(0).Children(func() {
-				ui.Field(ctx, "格式", func() {
+		ui.Row().Style(style.Width(style.Fill), style.Gap(12), style.Align(style.End)).Children(func() {
+			ui.Column().Style(style.Grow(1), style.Basis(0)).Children(func() {
+				ui.Field("格式", func() {
 					labels := []string{"二进制", "源码"}
 					values := []string{string(control.RuleSetFormatBinary), string(control.RuleSetFormatSource)}
 					current := string(e.format)
@@ -416,124 +492,150 @@ func (c *Controller) editorFields(ctx *ui.Context) {
 					} else {
 						current = "二进制"
 					}
-					selector := ui.Select(ctx, &current, labels).Label("格式")
-					selector.Disabled(e.builtin)
-					if selector.Changed() {
+					selector := selectString(&current, current, labels, "格式", func(string) {
 						e.format = optionValueByLabel(labels, values, current)
-					}
+					})
+					selector.Disabled(e.builtin)
 				})
 			})
-			ui.Column(ctx).Gap(7).Padding(0, 0, 3, 0).Children(func() {
-				ui.Text(ctx, "启用规则集").FontSize(10.5).TextColor(c.colors().TextMuted)
-				ui.Switch(ctx, &e.enabled).Label("启用规则集").Disabled(e.builtin && !e.optional)
+			ui.Column().Style(style.Gap(7), style.Padding(0, 0, 3, 0)).Children(func() {
+				// TODO(mygo 1.0): .TextColor(c.colors().TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text("启用规则集").Style(style.FontSize(10.5), style.TextColor(c.colors().TextMuted))
+				// TODO(mygo 1.0): ui.Switch takes a signal in 1.0, not a pointer: keep e.enabled in a *ui.Signal and pass it
+				// TODO(mygo 1.0): ui.Switch takes a label in 1.0, as Checkbox does: ui.Switch(on, "Label")
+				ui.Switch(boolSignal(&e.enabled), "启用规则集").Disabled(e.builtin && !e.optional)
 			})
 		})
 	}
 }
 
-func (c *Controller) dnsRuleEditorFields(ctx *ui.Context) {
+func (c *Controller) dnsRuleEditorFields() {
 	e := &c.editor
 	p := c.colors()
-	ui.Row(ctx).FillWidth().Gap(12).Children(func() {
-		ui.Column(ctx).Grow(1).Basis(0).Children(func() {
-			ui.Field(ctx, "规则名称", func() { ui.TextInput(ctx, &e.name).AutoFocus().Label("规则名称") })
+	ui.Row().Style(style.Width(style.Fill), style.Gap(12)).Children(func() {
+		ui.Column().Style(style.Grow(1), style.Basis(0)).Children(func() {
+			ui.Field("规则名称", func() {
+				// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep e.name in a *ui.Signal and pass it
+				ui.TextInput(stringSignal(&e.name)).AutoFocus().Label("规则名称")
+			})
 		})
-		ui.Column(ctx).Width(180).Children(func() {
-			ui.Field(ctx, "动作", func() {
+		ui.Column().Style(style.Width(180)).Children(func() {
+			ui.Field("动作", func() {
 				labels := []string{"解析到槽位", "拒绝解析", "返回指定响应"}
 				values := []string{string(control.DNSRuleActionRoute), string(control.DNSRuleActionReject), string(control.DNSRuleActionPredefined)}
 				current := dnsRuleActionLabel(e.dnsRule.Action)
-				selector := ui.Select(ctx, &current, labels).Label("动作")
-				if selector.Changed() {
+				selectString(&current, current, labels, "动作", func(string) {
 					e.dnsRule.Action = control.DNSRuleAction(optionValueByLabel(labels, values, current))
-				}
+				})
 			})
 		})
 	})
-	ui.Row(ctx).FillWidth().Gap(12).AlignItems(ui.End).Children(func() {
-		ui.Column(ctx).Grow(1).Basis(0).Children(func() {
-			ui.Field(ctx, "目标槽位", func() {
+	ui.Row().Style(style.Width(style.Fill), style.Gap(12), style.Align(style.End)).Children(func() {
+		ui.Column().Style(style.Grow(1), style.Basis(0)).Children(func() {
+			ui.Field("目标槽位", func() {
 				labels := []string{"国内 DNS", "国外 DNS", "默认 DNS"}
 				values := []string{string(control.DNSRouteTargetDomestic), string(control.DNSRouteTargetForeign), string(control.DNSRouteTargetDefault)}
 				current := dnsSlotLabel(string(e.dnsRule.Target))
-				selector := ui.Select(ctx, &current, labels).Label("目标槽位")
-				selector.Disabled(e.dnsRule.Action != control.DNSRuleActionRoute)
-				if selector.Changed() {
+				selector := selectString(&current, current, labels, "目标槽位", func(string) {
 					e.dnsRule.Target = control.DNSRouteTarget(optionValueByLabel(labels, values, current))
-				}
+				})
+				selector.Disabled(e.dnsRule.Action != control.DNSRuleActionRoute)
 			})
 		})
-		ui.Column(ctx).Grow(1).Basis(0).Children(func() {
-			ui.Field(ctx, "响应码", func() {
+		ui.Column().Style(style.Grow(1), style.Basis(0)).Children(func() {
+			ui.Field("响应码", func() {
 				values := []string{"NOERROR", "NXDOMAIN", "REFUSED", "SERVFAIL", "FORMERR", "NOTIMP"}
 				current := e.dnsRule.RCode
 				if current == "" {
 					current = "NOERROR"
 				}
-				selector := ui.Select(ctx, &current, values).Label("响应码")
-				selector.Disabled(e.dnsRule.Action != control.DNSRuleActionPredefined)
-				if selector.Changed() {
+				selector := selectString(&current, current, values, "响应码", func(string) {
 					e.dnsRule.RCode = current
-				}
+				})
+				selector.Disabled(e.dnsRule.Action != control.DNSRuleActionPredefined)
 			})
 		})
-		ui.Column(ctx).Gap(7).Padding(0, 0, 3, 0).Children(func() {
-			ui.Text(ctx, "停用规则").FontSize(10.5).TextColor(p.TextMuted)
-			ui.Switch(ctx, &e.dnsRule.Disabled).Label("停用规则")
+		ui.Column().Style(style.Gap(7), style.Padding(0, 0, 3, 0)).Children(func() {
+			// TODO(mygo 1.0): .TextColor(p.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text("停用规则").Style(style.FontSize(10.5), style.TextColor(p.TextMuted))
+			// TODO(mygo 1.0): ui.Switch takes a signal in 1.0, not a pointer: keep e.dnsRule.Disabled in a *ui.Signal and pass it
+			// TODO(mygo 1.0): ui.Switch takes a label in 1.0, as Checkbox does: ui.Switch(on, "Label")
+			ui.Switch(boolSignal(&e.dnsRule.Disabled), "停用规则")
 		})
 	})
-	ui.Text(ctx, "至少填写一项匹配条件；规则集必须已安装，保存时会自动启用。").
-		FontSize(10.5).TextColor(p.TextFaint).Padding(0, 0, 4, 0)
-	ui.Row(ctx).FillWidth().Gap(12).Children(func() {
-		ui.Column(ctx).Grow(1).Basis(0).Children(func() {
-			ui.Field(ctx, "域名（每行一个）", func() { ui.TextArea(ctx, &e.matchDomains).Height(80).Font("monospace").Label("域名") })
+	// TODO(mygo 1.0): .TextColor(p.TextFaint) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	ui.Text("至少填写一项匹配条件；规则集必须已安装，保存时会自动启用。").
+		Style(style.FontSize(10.5), style.TextColor(p.TextFaint), style.Padding(0, 0, 4, 0))
+	ui.Row().Style(style.Width(style.Fill), style.Gap(12)).Children(func() {
+		ui.Column().Style(style.Grow(1), style.Basis(0)).Children(func() {
+			ui.Field("域名（每行一个）", func() {
+				// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep e.matchDomains in a *ui.Signal and pass it
+				ui.TextArea(stringSignal(&e.matchDomains)).Style(style.Height(80), style.Font("monospace")).Label("域名")
+			})
 		})
-		ui.Column(ctx).Grow(1).Basis(0).Children(func() {
-			ui.Field(ctx, "域名后缀（每行一个）", func() { ui.TextArea(ctx, &e.matchSuffixes).Height(80).Font("monospace").Label("域名后缀") })
-		})
-	})
-	ui.Row(ctx).FillWidth().Gap(12).Children(func() {
-		ui.Column(ctx).Grow(1).Basis(0).Children(func() {
-			ui.Field(ctx, "域名关键字（每行一个）", func() { ui.TextArea(ctx, &e.matchKeywords).Height(72).Font("monospace").Label("域名关键字") })
-		})
-		ui.Column(ctx).Grow(1).Basis(0).Children(func() {
-			ui.Field(ctx, "规则集（每行一个）", func() { ui.TextArea(ctx, &e.matchRuleSets).Height(72).Font("monospace").Label("规则集") })
-		})
-	})
-	ui.Row(ctx).FillWidth().Gap(12).Children(func() {
-		ui.Column(ctx).Grow(1).Basis(0).Children(func() {
-			ui.Field(ctx, "查询类型（逗号分隔）", func() { ui.TextInput(ctx, &e.matchQueryTypes).Placeholder("A, AAAA").Label("查询类型") })
-		})
-		ui.Column(ctx).Grow(1).Basis(0).Children(func() {
-			ui.Field(ctx, "来源 IP CIDR（每行一个）", func() { ui.TextArea(ctx, &e.matchSourceCIDRs).Height(64).Font("monospace").Label("来源 IP CIDR") })
+		ui.Column().Style(style.Grow(1), style.Basis(0)).Children(func() {
+			ui.Field("域名后缀（每行一个）", func() {
+				// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep e.matchSuffixes in a *ui.Signal and pass it
+				ui.TextArea(stringSignal(&e.matchSuffixes)).Style(style.Height(80), style.Font("monospace")).Label("域名后缀")
+			})
 		})
 	})
-	ui.Field(ctx, "入口 ID（逗号分隔）", func() {
-		ui.TextInput(ctx, &e.matchInboundIDs).Placeholder("mixed, tun").Label("入口 ID")
+	ui.Row().Style(style.Width(style.Fill), style.Gap(12)).Children(func() {
+		ui.Column().Style(style.Grow(1), style.Basis(0)).Children(func() {
+			ui.Field("域名关键字（每行一个）", func() {
+				// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep e.matchKeywords in a *ui.Signal and pass it
+				ui.TextArea(stringSignal(&e.matchKeywords)).Style(style.Height(72), style.Font("monospace")).Label("域名关键字")
+			})
+		})
+		ui.Column().Style(style.Grow(1), style.Basis(0)).Children(func() {
+			ui.Field("规则集（每行一个）", func() {
+				// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep e.matchRuleSets in a *ui.Signal and pass it
+				ui.TextArea(stringSignal(&e.matchRuleSets)).Style(style.Height(72), style.Font("monospace")).Label("规则集")
+			})
+		})
+	})
+	ui.Row().Style(style.Width(style.Fill), style.Gap(12)).Children(func() {
+		ui.Column().Style(style.Grow(1), style.Basis(0)).Children(func() {
+			ui.Field("查询类型（逗号分隔）", func() {
+				// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep e.matchQueryTypes in a *ui.Signal and pass it
+				ui.TextInput(stringSignal(&e.matchQueryTypes)).Placeholder("A, AAAA").Label("查询类型")
+			})
+		})
+		ui.Column().Style(style.Grow(1), style.Basis(0)).Children(func() {
+			ui.Field("来源 IP CIDR（每行一个）", func() {
+				// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep e.matchSourceCIDRs in a *ui.Signal and pass it
+				ui.TextArea(stringSignal(&e.matchSourceCIDRs)).Style(style.Height(64), style.Font("monospace")).Label("来源 IP CIDR")
+			})
+		})
+	})
+	ui.Field("入口 ID（逗号分隔）", func() {
+		// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep e.matchInboundIDs in a *ui.Signal and pass it
+		ui.TextInput(stringSignal(&e.matchInboundIDs)).Placeholder("mixed, tun").Label("入口 ID")
 	})
 	inboundIDs := make([]string, 0, len(c.snapshot.Inbounds))
 	for _, inbound := range c.snapshot.Inbounds {
 		inboundIDs = append(inboundIDs, inbound.ID)
 	}
-	ui.Text(ctx, "可用入口："+valueOrDash(strings.Join(inboundIDs, ", "))).FontSize(10).TextColor(p.TextFaint)
+	// TODO(mygo 1.0): .TextColor(p.TextFaint) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	ui.Text("可用入口："+valueOrDash(strings.Join(inboundIDs, ", "))).Style(style.FontSize(10), style.TextColor(p.TextFaint))
 }
 
-func (c *Controller) routeLayerEditorFields(ctx *ui.Context) {
+func (c *Controller) routeLayerEditorFields() {
 	e := &c.editor
 	p := c.colors()
-	ui.Row(ctx).FillWidth().Gap(12).Children(func() {
-		ui.Column(ctx).Grow(1).Basis(0).Children(func() {
-			ui.Field(ctx, "策略名称", func() {
-				ui.TextInput(ctx, &e.name).Label("策略名称").Disabled(true)
+	ui.Row().Style(style.Width(style.Fill), style.Gap(12)).Children(func() {
+		ui.Column().Style(style.Grow(1), style.Basis(0)).Children(func() {
+			ui.Field("策略名称", func() {
+				// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep e.name in a *ui.Signal and pass it
+				ui.TextInput(stringSignal(&e.name)).Label("策略名称").Disabled(true)
 			})
 		})
-		ui.Column(ctx).Width(150).Children(func() {
-			ui.Field(ctx, "动作", func() {
+		ui.Column().Style(style.Width(150)).Children(func() {
+			ui.Field("动作", func() {
 				labels := []string{"指定出口", "直连", "拒绝"}
 				values := []string{string(control.RouteActionEgress), string(control.RouteActionDirect), string(control.RouteActionReject)}
 				current := routeActionLabel(e.action)
-				selector := ui.Select(ctx, &current, labels).Label("动作")
-				if selector.Changed() {
+				selectString(&current, current, labels, "动作", func(string) {
 					e.action = optionValueByLabel(labels, values, current)
 					switch control.RouteAction(e.action) {
 					case control.RouteActionDirect:
@@ -543,87 +645,122 @@ func (c *Controller) routeLayerEditorFields(ctx *ui.Context) {
 					default:
 						e.egressKind, e.egressID = "", ""
 					}
-				}
+				})
 			})
 		})
-		ui.Column(ctx).Grow(1).Basis(0).Children(func() {
-			ui.Field(ctx, "目标出口", func() {
+		ui.Column().Style(style.Grow(1), style.Basis(0)).Children(func() {
+			ui.Field("目标出口", func() {
 				options := append([]string{"跟随默认出口"}, egressOptions(c.snapshot)...)
 				current := "跟随默认出口"
 				if e.egressKind != "" {
 					current = egressOptionLabel(control.EgressRef{Kind: control.EgressKind(e.egressKind), ID: e.egressID}, c.snapshot)
 				}
-				selector := ui.Select(ctx, &current, options).Label("目标出口")
-				selector.Disabled(e.action != string(control.RouteActionEgress))
-				if selector.Changed() {
+				selector := selectString(&current, current, options, "目标出口", func(string) {
 					if current == "跟随默认出口" {
 						e.egressKind, e.egressID = "", ""
 					} else {
 						ref := egressRefFromLabel(current, c.snapshot)
 						e.egressKind, e.egressID = string(ref.Kind), ref.ID
 					}
-				}
+				})
+				selector.Disabled(e.action != string(control.RouteActionEgress))
 			})
 		})
 	})
-	ui.Row(ctx).FillWidth().Gap(12).Children(func() {
-		ui.Column(ctx).Grow(1).Basis(0).Children(func() {
-			ui.Field(ctx, "域名（每行一个）", func() { ui.TextArea(ctx, &e.matchDomains).Height(64).Font("monospace").Label("域名") })
+	ui.Row().Style(style.Width(style.Fill), style.Gap(12)).Children(func() {
+		ui.Column().Style(style.Grow(1), style.Basis(0)).Children(func() {
+			ui.Field("域名（每行一个）", func() {
+				// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep e.matchDomains in a *ui.Signal and pass it
+				ui.TextArea(stringSignal(&e.matchDomains)).Style(style.Height(64), style.Font("monospace")).Label("域名")
+			})
 		})
-		ui.Column(ctx).Grow(1).Basis(0).Children(func() {
-			ui.Field(ctx, "域名后缀（每行一个）", func() { ui.TextArea(ctx, &e.matchSuffixes).Height(64).Font("monospace").Label("域名后缀") })
-		})
-	})
-	ui.Row(ctx).FillWidth().Gap(12).Children(func() {
-		ui.Column(ctx).Grow(1).Basis(0).Children(func() {
-			ui.Field(ctx, "域名关键字（每行一个）", func() { ui.TextArea(ctx, &e.matchKeywords).Height(64).Font("monospace").Label("域名关键字") })
-		})
-		ui.Column(ctx).Grow(1).Basis(0).Children(func() {
-			ui.Field(ctx, "规则集（每行一个）", func() { ui.TextArea(ctx, &e.matchRuleSets).Height(64).Font("monospace").Label("规则集") })
+		ui.Column().Style(style.Grow(1), style.Basis(0)).Children(func() {
+			ui.Field("域名后缀（每行一个）", func() {
+				// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep e.matchSuffixes in a *ui.Signal and pass it
+				ui.TextArea(stringSignal(&e.matchSuffixes)).Style(style.Height(64), style.Font("monospace")).Label("域名后缀")
+			})
 		})
 	})
-	ui.Row(ctx).FillWidth().Gap(12).Children(func() {
-		ui.Column(ctx).Grow(1).Basis(0).Children(func() {
-			ui.Field(ctx, "IP CIDR（每行一个）", func() { ui.TextArea(ctx, &e.matchIPCIDRs).Height(56).Font("monospace").Label("IP CIDR") })
+	ui.Row().Style(style.Width(style.Fill), style.Gap(12)).Children(func() {
+		ui.Column().Style(style.Grow(1), style.Basis(0)).Children(func() {
+			ui.Field("域名关键字（每行一个）", func() {
+				// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep e.matchKeywords in a *ui.Signal and pass it
+				ui.TextArea(stringSignal(&e.matchKeywords)).Style(style.Height(64), style.Font("monospace")).Label("域名关键字")
+			})
 		})
-		ui.Column(ctx).Grow(1).Basis(0).Children(func() {
-			ui.Field(ctx, "来源 IP CIDR（每行一个）", func() { ui.TextArea(ctx, &e.matchSourceCIDRs).Height(56).Font("monospace").Label("来源 IP CIDR") })
-		})
-	})
-	ui.Row(ctx).FillWidth().Gap(12).Children(func() {
-		ui.Column(ctx).Grow(1).Basis(0).Children(func() {
-			ui.Field(ctx, "进程名（每行一个）", func() { ui.TextArea(ctx, &e.matchProcessNames).Height(56).Font("monospace").Label("进程名") })
-		})
-		ui.Column(ctx).Grow(1).Basis(0).Children(func() {
-			ui.Field(ctx, "进程路径（每行一个）", func() { ui.TextArea(ctx, &e.matchProcessPaths).Height(56).Font("monospace").Label("进程路径") })
+		ui.Column().Style(style.Grow(1), style.Basis(0)).Children(func() {
+			ui.Field("规则集（每行一个）", func() {
+				// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep e.matchRuleSets in a *ui.Signal and pass it
+				ui.TextArea(stringSignal(&e.matchRuleSets)).Style(style.Height(64), style.Font("monospace")).Label("规则集")
+			})
 		})
 	})
-	ui.Row(ctx).FillWidth().Gap(16).AlignItems(ui.End).Children(func() {
-		ui.Column(ctx).Width(160).Children(func() {
-			ui.Field(ctx, "网络（tcp,udp）", func() { ui.TextInput(ctx, &e.matchNetworks).Label("网络") })
+	ui.Row().Style(style.Width(style.Fill), style.Gap(12)).Children(func() {
+		ui.Column().Style(style.Grow(1), style.Basis(0)).Children(func() {
+			ui.Field("IP CIDR（每行一个）", func() {
+				// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep e.matchIPCIDRs in a *ui.Signal and pass it
+				ui.TextArea(stringSignal(&e.matchIPCIDRs)).Style(style.Height(56), style.Font("monospace")).Label("IP CIDR")
+			})
 		})
-		ui.Column(ctx).Width(160).Children(func() {
-			ui.Field(ctx, "端口（逗号分隔）", func() { ui.TextInput(ctx, &e.matchPorts).Label("端口") })
-		})
-		ui.Column(ctx).Gap(7).Padding(0, 0, 3, 0).Children(func() {
-			ui.Text(ctx, "私网来源").FontSize(10.5).TextColor(p.TextMuted)
-			ui.Switch(ctx, &e.matchSourcePrivateIP).Label("私网来源")
-		})
-		ui.Column(ctx).Gap(7).Padding(0, 0, 3, 0).Children(func() {
-			ui.Text(ctx, "私网目标").FontSize(10.5).TextColor(p.TextMuted)
-			ui.Switch(ctx, &e.matchPrivateIP).Label("私网目标")
+		ui.Column().Style(style.Grow(1), style.Basis(0)).Children(func() {
+			ui.Field("来源 IP CIDR（每行一个）", func() {
+				// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep e.matchSourceCIDRs in a *ui.Signal and pass it
+				ui.TextArea(stringSignal(&e.matchSourceCIDRs)).Style(style.Height(56), style.Font("monospace")).Label("来源 IP CIDR")
+			})
 		})
 	})
-	ui.Text(ctx, "留空的字段表示不限制；规则集会按需自动安装并启用。").FontSize(10).TextColor(p.TextMuted)
+	ui.Row().Style(style.Width(style.Fill), style.Gap(12)).Children(func() {
+		ui.Column().Style(style.Grow(1), style.Basis(0)).Children(func() {
+			ui.Field("进程名（每行一个）", func() {
+				// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep e.matchProcessNames in a *ui.Signal and pass it
+				ui.TextArea(stringSignal(&e.matchProcessNames)).Style(style.Height(56), style.Font("monospace")).Label("进程名")
+			})
+		})
+		ui.Column().Style(style.Grow(1), style.Basis(0)).Children(func() {
+			ui.Field("进程路径（每行一个）", func() {
+				// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep e.matchProcessPaths in a *ui.Signal and pass it
+				ui.TextArea(stringSignal(&e.matchProcessPaths)).Style(style.Height(56), style.Font("monospace")).Label("进程路径")
+			})
+		})
+	})
+	ui.Row().Style(style.Width(style.Fill), style.Gap(16), style.Align(style.End)).Children(func() {
+		ui.Column().Style(style.Width(160)).Children(func() {
+			ui.Field("网络（tcp,udp）", func() {
+				// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep e.matchNetworks in a *ui.Signal and pass it
+				ui.TextInput(stringSignal(&e.matchNetworks)).Label("网络")
+			})
+		})
+		ui.Column().Style(style.Width(160)).Children(func() {
+			ui.Field("端口（逗号分隔）", func() {
+				// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep e.matchPorts in a *ui.Signal and pass it
+				ui.TextInput(stringSignal(&e.matchPorts)).Label("端口")
+			})
+		})
+		ui.Column().Style(style.Gap(7), style.Padding(0, 0, 3, 0)).Children(func() {
+			// TODO(mygo 1.0): .TextColor(p.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text("私网来源").Style(style.FontSize(10.5), style.TextColor(p.TextMuted))
+			// TODO(mygo 1.0): ui.Switch takes a signal in 1.0, not a pointer: keep e.matchSourcePrivateIP in a *ui.Signal and pass it
+			// TODO(mygo 1.0): ui.Switch takes a label in 1.0, as Checkbox does: ui.Switch(on, "Label")
+			ui.Switch(boolSignal(&e.matchSourcePrivateIP), "私网来源")
+		})
+		ui.Column().Style(style.Gap(7), style.Padding(0, 0, 3, 0)).Children(func() {
+			// TODO(mygo 1.0): .TextColor(p.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text("私网目标").Style(style.FontSize(10.5), style.TextColor(p.TextMuted))
+			// TODO(mygo 1.0): ui.Switch takes a signal in 1.0, not a pointer: keep e.matchPrivateIP in a *ui.Signal and pass it
+			// TODO(mygo 1.0): ui.Switch takes a label in 1.0, as Checkbox does: ui.Switch(on, "Label")
+			ui.Switch(boolSignal(&e.matchPrivateIP), "私网目标")
+		})
+	})
+	// TODO(mygo 1.0): .TextColor(p.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	ui.Text("留空的字段表示不限制；规则集会按需自动安装并启用。").Style(style.FontSize(10), style.TextColor(p.TextMuted))
 }
-func protocolSelector(ctx *ui.Context, value *string) {
+func protocolSelector(value *string) {
 	labels := []string{"Shadowsocks", "VMess", "VLESS", "Trojan", "Hysteria2", "TUIC", "WireGuard"}
 	values := []string{"shadowsocks", "vmess", "vless", "trojan", "hysteria2", "tuic", "wireguard"}
 	current := protocolLabel(*value)
-	selector := ui.Select(ctx, &current, labels).Label("协议")
-	if selector.Changed() {
+	selectString(&current, current, labels, "协议", func(string) {
 		*value = optionValueByLabel(labels, values, current)
-	}
+	})
 }
 
 func importGroupOptions(s snapshot, selected string) ([]string, []string) {
@@ -658,6 +795,15 @@ func optionValueByLabel(labels, values []string, label string) string {
 		return values[0]
 	}
 	return ""
+}
+
+func optionIndexByLabel(labels []string, label string) int {
+	for i, candidate := range labels {
+		if candidate == label {
+			return i
+		}
+	}
+	return 0
 }
 
 var _ = fmt.Sprintf

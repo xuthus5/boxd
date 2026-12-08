@@ -1,92 +1,95 @@
 package mygo
 
-import "github.com/egoist/mygo/ui"
+import (
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
 
 type palette struct {
-	Background   ui.Color
-	Surface      ui.Color
-	SurfaceAlt   ui.Color
-	SurfaceHover ui.Color
-	Border       ui.Color
-	BorderSoft   ui.Color
-	Text         ui.Color
-	TextMuted    ui.Color
-	TextFaint    ui.Color
-	Accent       ui.Color
-	AccentSoft   ui.Color
-	AccentText   ui.Color
-	Indigo       ui.Color
-	Violet       ui.Color
-	Sky          ui.Color
-	Success      ui.Color
-	SuccessSoft  ui.Color
-	Warning      ui.Color
-	WarningSoft  ui.Color
-	Danger       ui.Color
-	DangerSoft   ui.Color
-	Shadow       ui.Color
-	HeroFrom     ui.Color
-	HeroTo       ui.Color
-	Sidebar      ui.Color
+	Background   s.Color
+	Surface      s.Color
+	SurfaceAlt   s.Color
+	SurfaceHover s.Color
+	Border       s.Color
+	BorderSoft   s.Color
+	Text         s.Color
+	TextMuted    s.Color
+	TextFaint    s.Color
+	Accent       s.Color
+	AccentSoft   s.Color
+	AccentText   s.Color
+	Indigo       s.Color
+	Violet       s.Color
+	Sky          s.Color
+	Success      s.Color
+	SuccessSoft  s.Color
+	Warning      s.Color
+	WarningSoft  s.Color
+	Danger       s.Color
+	DangerSoft   s.Color
+	Shadow       s.Color
+	HeroFrom     s.Color
+	HeroTo       s.Color
+	Sidebar      s.Color
 }
 
 func lightPalette() palette {
 	return palette{
-		Background:   ui.Hex("#f6f7fb"),
-		Surface:      ui.Hex("#ffffff"),
-		SurfaceAlt:   ui.Hex("#f8f9fd"),
-		SurfaceHover: ui.Hex("#eef1f8"),
-		Border:       ui.Hex("#e3e7f0"),
-		BorderSoft:   ui.Hex("#edf0f6"),
-		Text:         ui.Hex("#141827"),
-		TextMuted:    ui.Hex("#667085"),
-		TextFaint:    ui.Hex("#98a2b3"),
-		Accent:       ui.Hex("#6366f1"),
-		AccentSoft:   ui.Hex("#eef0ff"),
-		AccentText:   ui.Hex("#ffffff"),
-		Indigo:       ui.Hex("#6366f1"),
-		Violet:       ui.Hex("#8b5cf6"),
-		Sky:          ui.Hex("#0ea5e9"),
-		Success:      ui.Hex("#059669"),
-		SuccessSoft:  ui.Hex("#e9f9f2"),
-		Warning:      ui.Hex("#d97706"),
-		WarningSoft:  ui.Hex("#fff7e8"),
-		Danger:       ui.Hex("#dc3545"),
-		DangerSoft:   ui.Hex("#fff0f1"),
-		Shadow:       ui.RGBA(31, 41, 55, 0.06),
-		HeroFrom:     ui.Hex("#eef0ff"),
-		HeroTo:       ui.Hex("#f2f8ff"),
-		Sidebar:      ui.Hex("#fbfcff"),
+		Background:   s.Hex("#f6f7fb"),
+		Surface:      s.Hex("#ffffff"),
+		SurfaceAlt:   s.Hex("#f8f9fd"),
+		SurfaceHover: s.Hex("#eef1f8"),
+		Border:       s.Hex("#e3e7f0"),
+		BorderSoft:   s.Hex("#edf0f6"),
+		Text:         s.Hex("#141827"),
+		TextMuted:    s.Hex("#667085"),
+		TextFaint:    s.Hex("#98a2b3"),
+		Accent:       s.Hex("#6366f1"),
+		AccentSoft:   s.Hex("#eef0ff"),
+		AccentText:   s.Hex("#ffffff"),
+		Indigo:       s.Hex("#6366f1"),
+		Violet:       s.Hex("#8b5cf6"),
+		Sky:          s.Hex("#0ea5e9"),
+		Success:      s.Hex("#059669"),
+		SuccessSoft:  s.Hex("#e9f9f2"),
+		Warning:      s.Hex("#d97706"),
+		WarningSoft:  s.Hex("#fff7e8"),
+		Danger:       s.Hex("#dc3545"),
+		DangerSoft:   s.Hex("#fff0f1"),
+		Shadow:       s.RGBA(31, 41, 55, 0.06),
+		HeroFrom:     s.Hex("#eef0ff"),
+		HeroTo:       s.Hex("#f2f8ff"),
+		Sidebar:      s.Hex("#fbfcff"),
 	}
 }
 
 func darkPalette() palette {
 	return palette{
-		Background:   ui.Hex("#0b0f19"),
-		Surface:      ui.Hex("#121827"),
-		SurfaceAlt:   ui.Hex("#172033"),
-		SurfaceHover: ui.Hex("#1d2940"),
-		Border:       ui.Hex("#263149"),
-		BorderSoft:   ui.Hex("#1e283c"),
-		Text:         ui.Hex("#f3f5fb"),
-		TextMuted:    ui.Hex("#9aa6bd"),
-		TextFaint:    ui.Hex("#64718a"),
-		Accent:       ui.Hex("#818cf8"),
-		AccentSoft:   ui.Hex("#20264a"),
-		AccentText:   ui.Hex("#0b0f19"),
-		Indigo:       ui.Hex("#818cf8"),
-		Violet:       ui.Hex("#a78bfa"),
-		Sky:          ui.Hex("#38bdf8"),
-		Success:      ui.Hex("#34d399"),
-		SuccessSoft:  ui.Hex("#123629"),
-		Warning:      ui.Hex("#fbbf24"),
-		WarningSoft:  ui.Hex("#3b2a0c"),
-		Danger:       ui.Hex("#fb7185"),
-		DangerSoft:   ui.Hex("#3a1722"),
-		Shadow:       ui.RGBA(0, 0, 0, 0.24),
-		HeroFrom:     ui.Hex("#18203d"),
-		HeroTo:       ui.Hex("#102a3b"),
-		Sidebar:      ui.Hex("#0f1421"),
+		Background:   s.Hex("#0b0f19"),
+		Surface:      s.Hex("#121827"),
+		SurfaceAlt:   s.Hex("#172033"),
+		SurfaceHover: s.Hex("#1d2940"),
+		Border:       s.Hex("#263149"),
+		BorderSoft:   s.Hex("#1e283c"),
+		Text:         s.Hex("#f3f5fb"),
+		TextMuted:    s.Hex("#9aa6bd"),
+		TextFaint:    s.Hex("#64718a"),
+		Accent:       s.Hex("#818cf8"),
+		AccentSoft:   s.Hex("#20264a"),
+		AccentText:   s.Hex("#0b0f19"),
+		Indigo:       s.Hex("#818cf8"),
+		Violet:       s.Hex("#a78bfa"),
+		Sky:          s.Hex("#38bdf8"),
+		Success:      s.Hex("#34d399"),
+		SuccessSoft:  s.Hex("#123629"),
+		Warning:      s.Hex("#fbbf24"),
+		WarningSoft:  s.Hex("#3b2a0c"),
+		Danger:       s.Hex("#fb7185"),
+		DangerSoft:   s.Hex("#3a1722"),
+		Shadow:       s.RGBA(0, 0, 0, 0.24),
+		HeroFrom:     s.Hex("#18203d"),
+		HeroTo:       s.Hex("#102a3b"),
+		Sidebar:      s.Hex("#0f1421"),
 	}
 }
 
@@ -97,9 +100,11 @@ func (c *Controller) colors() palette {
 	return lightPalette()
 }
 
-func (c *Controller) applyTheme(ctx *ui.Context) palette {
+func (c *Controller) applyTheme() palette {
+	ctx := ui.Current()
 	p := c.colors()
 	theme := ui.LightTheme()
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if c.dark {
 		theme = ui.DarkTheme()
 	}
@@ -112,7 +117,7 @@ func (c *Controller) applyTheme(ctx *ui.Context) palette {
 	theme.TextMuted = p.TextMuted
 	theme.Accent = p.Accent
 	theme.AccentHover = p.Indigo.Mix(p.Violet, 0.35)
-	theme.AccentPressed = p.Accent.Mix(ui.Hex("#000000"), 0.16)
+	theme.AccentPressed = p.Accent.Mix(s.Hex("#000000"), 0.16)
 	theme.AccentText = p.AccentText
 	theme.InactiveAccent = p.Accent
 	theme.Danger = p.Danger
@@ -133,7 +138,7 @@ func (c *Controller) applyTheme(ctx *ui.Context) palette {
 
 func (c *Controller) brandGradient(e ui.Element) ui.Element {
 	p := c.colors()
-	return e.LinearGradient(ui.LinearGradient{
+	return e.Style(ui.GradientFill(ui.LinearGradient{
 		Angle: 120,
 		Stops: []ui.GradientStop{
 			{Color: p.Indigo, At: 0},
@@ -141,17 +146,17 @@ func (c *Controller) brandGradient(e ui.Element) ui.Element {
 			{Color: p.Sky, At: 1},
 		},
 		Oklab: true,
-	})
+	}))
 }
 
 func (c *Controller) heroGradient(e ui.Element) ui.Element {
 	p := c.colors()
-	return e.LinearGradient(ui.LinearGradient{
+	return e.Style(ui.GradientFill(ui.LinearGradient{
 		Angle: 115,
 		Stops: []ui.GradientStop{
 			{Color: p.HeroFrom, At: 0},
 			{Color: p.HeroTo, At: 1},
 		},
 		Oklab: true,
-	})
+	}))
 }

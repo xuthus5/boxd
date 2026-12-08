@@ -167,7 +167,7 @@ func TestNavigationAndNarrowSidebar(t *testing.T) {
 	if controller.page != pageSubscriptions || !tester.HasText("订阅管理") {
 		t.Fatalf("page = %q, texts=%q", controller.page, tester.Texts())
 	}
-	tester.SetSize(1320, 860)
+	tester.Resize(1320, 860)
 	tester.Frame()
 	if controller.narrow {
 		t.Fatal("sidebar did not expand with the window")
@@ -177,7 +177,7 @@ func TestNavigationAndNarrowSidebar(t *testing.T) {
 func TestSidebarTerminalStaysFixedAcrossPages(t *testing.T) {
 	controller := newViewTestController(ControllerOptions{})
 	const width, height = 1320, 860
-	tester := ui.NewTester(controller.View, width, height)
+	tester := ui.NewTester(controller.View, float32(width), float32(height))
 	tester.SetTitleBar(ui.TitleBar{Height: 38})
 	tester.Frame()
 	var fixed ui.Rect
@@ -312,7 +312,7 @@ func TestPrimaryTableColumnsExpandWithWindowWidth(t *testing.T) {
 				controller := newViewTestController(ControllerOptions{})
 				controller.page = test.page
 				test.setup(controller)
-				tester := ui.NewTester(controller.View, width, height)
+				tester := ui.NewTester(controller.View, float32(width), float32(height))
 				bounds, ok := tester.Find(longName)
 				if !ok {
 					t.Fatalf("long value was not rendered at %dpx; texts=%q", width, tester.Texts())
@@ -343,7 +343,7 @@ func TestConnectionsTableFitsSupportedWindowWidths(t *testing.T) {
 				}
 			}
 			controller.snapshot.Connections = connections
-			tester := ui.NewTester(controller.View, width, 860)
+			tester := ui.NewTester(controller.View, float32(width), 860)
 			bounds, ok := tester.Find("关闭连接 api.github.com:443")
 			if !ok {
 				t.Fatalf("connection action was not rendered; texts=%q", tester.Texts())

@@ -344,7 +344,7 @@ func (c *Controller) copyLog(line mergedLog) {
 	text := formatLogForCopy(line)
 	mygo.Clipboard.WriteText(text)
 	c.setNotice("日志已复制到剪贴板", false)
-	c.window.Invalidate()
+	c.invalidate()
 }
 
 func (c *Controller) copyTerminalCommand(label, command string) {
@@ -387,7 +387,7 @@ func (c *Controller) setLogFilter(value int) {
 		return
 	}
 	c.logFilter = value
-	c.window.Invalidate()
+	c.invalidate()
 }
 
 func (c *Controller) submitEditor() {
@@ -397,13 +397,13 @@ func (c *Controller) submitEditor() {
 	editor := c.editor
 	if issues := editor.issues(c.snapshot); len(issues) > 0 {
 		c.editorErr = ""
-		c.window.Invalidate()
+		c.invalidate()
 		return
 	}
 	c.busy = true
 	c.editorErr = ""
 	c.setNotice("保存中…", false)
-	c.window.Invalidate()
+	c.invalidate()
 	app := c.runtime.Control
 	go func() {
 		ctx, cancel := context.WithTimeout(c.ctx, 45*time.Second)
@@ -413,12 +413,14 @@ func (c *Controller) submitEditor() {
 			c.busy = false
 			if err != nil {
 				c.editorOpen = true
+				c.editorOpenSig.Set(true)
 				c.editorErr = err.Error()
 				c.setNotice("保存失败："+err.Error(), true)
-				c.window.Invalidate()
+				c.invalidate()
 				return
 			}
 			c.editorOpen = false
+			c.editorOpenSig.Set(false)
 			c.editorErr = ""
 			c.setNotice("保存完成", false)
 			c.refresh(false)

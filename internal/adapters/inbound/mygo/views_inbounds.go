@@ -7,16 +7,17 @@ import (
 	"strconv"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/xuthus5/boxd/control"
 )
 
-func (c *Controller) inboundsSettingsSection(ctx *ui.Context) {
+func (c *Controller) inboundsSettingsSection() {
 	p := c.colors()
-	c.sectionHeader(ctx, "入口管理", "配置本地监听地址、代理端口与 TUN 接入方式", func() {
-		if c.labeledAction(ctx, iconTerminal, "在终端中使用", false).Clicked() {
+	c.sectionHeader("入口管理", "配置本地监听地址、代理端口与 TUN 接入方式", func() {
+		c.labeledAction(iconTerminal, "在终端中使用", false).OnClick(func() {
 			c.show(pageTerminal)
-		}
+		})
 	})
 	enabled := 0
 	mixed := control.InboundProfile{}
@@ -32,16 +33,19 @@ func (c *Controller) inboundsSettingsSection(ctx *ui.Context) {
 			tun = inbound
 		}
 	}
-	ui.Row(ctx).FillWidth().Padding(10, 12).Radius(10).Background(p.SurfaceAlt).AlignItems(ui.Center).Gap(9).Children(func() {
-		ui.Box(ctx).Size(6, 6).Radius(6).Background(func() ui.Color {
+	// TODO(mygo 1.0): .Background(p.SurfaceAlt) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	ui.Row().Style(s.Width(s.Fill), s.Padding(10, 12), s.Radius(10), s.Background(p.SurfaceAlt), s.Align(s.Center), s.Gap(9)).Children(func() {
+		// TODO(mygo 1.0): .Background(func() s.Color { if enabled > 0 { return p.Success } return p.TextFaint }()) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Box().Style(s.Width(6), s.Height(6), s.Radius(6), s.Background(func() s.Color {
 			if enabled > 0 {
 				return p.Success
 			}
 			return p.TextFaint
-		}())
-		ui.Text(ctx, fmt.Sprintf("%d / %d 个入口已启用 · Mixed %s · TUN %s",
-			enabled, len(c.snapshot.Inbounds), listenAddressLabel(mixed.Listen), boolLabel(tun.Enabled, "已启用", "未启用"))).
-			FontSize(11.5).TextColor(p.TextMuted).Grow(1).SingleLine().Tooltip(inboundStateHint(mixed))
+		}()))
+		// TODO(mygo 1.0): .TextColor(p.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Textf("%d / %d 个入口已启用 · Mixed %s · TUN %s",
+			enabled, len(c.snapshot.Inbounds), listenAddressLabel(mixed.Listen), boolLabel(tun.Enabled, "已启用", "未启用")).
+			Style(s.FontSize(11.5), s.TextColor(p.TextMuted), s.Grow(1), s.SingleLine(true)).Tooltip(inboundStateHint(mixed))
 	})
 
 	inbounds := append([]control.InboundProfile(nil), c.snapshot.Inbounds...)
@@ -63,43 +67,46 @@ func (c *Controller) inboundsSettingsSection(ctx *ui.Context) {
 		{Title: "状态", Width: 82},
 		{Title: "操作", Width: tableActionColumnWidth(1), Fixed: true},
 	}
-	state := c.tableState("inbounds")
-	ui.Table(ctx, state, cols, len(inbounds), func(row, col int) {
+	rowTable(tableOf(inbounds, cols), func(row, col int) {
 		inbound := inbounds[row]
 		switch col {
 		case 0:
-			ui.Text(ctx, inbound.Name).FontSize(12.5).FontWeight(600).SingleLine().Tooltip(inbound.Name)
+			ui.Text(inbound.Name).Style(s.FontSize(12.5), s.FontWeight(600), s.SingleLine(true)).Tooltip(inbound.Name)
 		case 1:
-			c.smallPill(ctx, inboundKindLabel(inbound.Kind), p.Sky, p.SurfaceAlt)
+			c.smallPill(inboundKindLabel(inbound.Kind), p.Sky, p.SurfaceAlt)
 		case 2:
 			label := listenAddressLabel(inbound.Listen)
 			if inbound.Kind == control.InboundKindTun {
 				label = tunInterfaceSummary(inbound)
 			}
-			ui.Text(ctx, label).FontSize(11.5).Font("monospace").TextColor(p.TextMuted).SingleLine().Tooltip(label)
+			// TODO(mygo 1.0): .TextColor(p.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(label).Style(s.FontSize(11.5), s.Font("monospace"), s.TextColor(p.TextMuted), s.SingleLine(true)).Tooltip(label)
 		case 3:
 			label := "—"
 			if inbound.Kind == control.InboundKindMixed {
 				label = boolLabel(inbound.UDP, "开启", "关闭")
 			}
-			ui.Text(ctx, label).FontSize(11.5).TextColor(p.TextMuted).TextAlign(ui.End)
+			// TODO(mygo 1.0): .TextColor(p.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(label).Style(s.FontSize(11.5), s.TextColor(p.TextMuted), s.TextAlign(s.End))
 		case 4:
 			tone, fill := p.TextMuted, p.SurfaceAlt
 			if inbound.Enabled {
 				tone, fill = p.Success, p.SuccessSoft
 			}
-			c.smallPill(ctx, boolLabel(inbound.Enabled, "已启用", "已停用"), tone, fill)
+			c.smallPill(boolLabel(inbound.Enabled, "已启用", "已停用"), tone, fill)
 		case 5:
-			if c.iconAction(ctx, iconEdit, "编辑入口 "+inbound.Name, false).Clicked() {
+			c.iconAction(iconEdit, "编辑入口 "+inbound.Name, false).OnClick(func() {
 				c.openEditor(editorInbound, inbound.ID)
-			}
+			})
 		}
-	}).Grow(1).Height(c.tableHeightForRows(ctx, len(inbounds)))
+	}).Style(s.Grow(1), s.Height(c.tableHeightForRows(len(inbounds))))
 
-	ui.Row(ctx).FillWidth().AlignItems(ui.Start).Gap(8).Children(func() {
-		ui.Icon(ctx, iconAlert).FontSize(13).TextColor(p.TextFaint)
-		ui.Text(ctx, "修改端口后，运行中的内核会重新应用配置。Windows 上启用 TUN 需要管理员权限。").
-			FontSize(10.5).TextColor(p.TextFaint).Grow(1).Wrap().LineHeight(1.5)
+	ui.Row().Style(s.Width(s.Fill), s.Align(s.Start), s.Gap(8)).Children(func() {
+		// TODO(mygo 1.0): .TextColor(p.TextFaint) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Icon(iconAlert).Style(s.FontSize(13), s.TextColor(p.TextFaint))
+		// TODO(mygo 1.0): .TextColor(p.TextFaint) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text("修改端口后，运行中的内核会重新应用配置。Windows 上启用 TUN 需要管理员权限。").
+			Style(s.FontSize(10.5), s.TextColor(p.TextFaint), s.Grow(1), s.LineHeight(1.5))
 	})
 }
 

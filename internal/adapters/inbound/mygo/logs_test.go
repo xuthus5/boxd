@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/xuthus5/boxd/control"
 	"github.com/xuthus5/boxd/kernel"
@@ -78,7 +79,7 @@ func TestLogLevelColorsUseSemanticTones(t *testing.T) {
 	p := lightPalette()
 	tests := []struct {
 		level string
-		want  ui.Color
+		want  s.Color
 	}{
 		{level: "trace", want: p.TextFaint},
 		{level: "debug", want: p.Violet},
@@ -102,7 +103,7 @@ func TestLogsPageUsesAvailableWidth(t *testing.T) {
 		t.Run(fmt.Sprintf("%dpx", width), func(t *testing.T) {
 			controller := newViewTestController(ControllerOptions{})
 			controller.page = pageLogs
-			tester := ui.NewTester(controller.View, width, 1000)
+			tester := ui.NewTester(controller.View, float32(width), 1000)
 			bounds, ok := tester.Find("日志内容")
 			if !ok {
 				t.Fatalf("log content did not render; texts=%q", tester.Texts())
@@ -133,7 +134,7 @@ func TestLogsPageKeepsBottomRowAboveViewportEdge(t *testing.T) {
 	if !ok {
 		t.Fatalf("log content did not render; texts=%q", tester.Texts())
 	}
-	tester.Scroll(viewport.X+viewport.W/2, viewport.Y+viewport.H/2, 0, 100000)
+	tester.Scroll(ui.Point{X: viewport.X + viewport.W/2, Y: viewport.Y + viewport.H/2}, 0, 100000)
 	tester.Frame()
 
 	viewport, ok = tester.Find("日志内容")
