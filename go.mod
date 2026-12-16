@@ -3,7 +3,7 @@ module github.com/xuthus5/boxd
 go 1.27.4
 
 require (
-	github.com/egoist/mygo v1.0.0-beta.6
+	github.com/egoist/mygo v1.0.0-beta.12
 	github.com/gofrs/flock v0.13.2
 	github.com/gofrs/uuid/v5 v5.5.1
 	github.com/sagernet/sing v0.9.7-0.20261130041537-fdbcdfd4788f
@@ -29,6 +29,7 @@ require (
 	github.com/axiomhq/hyperloglog v0.0.0-20240319100328-84253e514e02 // indirect
 	github.com/caddyserver/certmagic v0.25.3-0.20260421143802-60d9d8b415d6 // indirect
 	github.com/caddyserver/zerossl v0.1.5 // indirect
+	github.com/cloudflare/circl v1.6.2 // indirect
 	github.com/coder/websocket v1.8.14 // indirect
 	github.com/coreos/go-iptables v0.7.1-0.20240112124308-65c67c9f46e6 // indirect
 	github.com/coreos/go-oidc/v3 v3.17.0 // indirect
