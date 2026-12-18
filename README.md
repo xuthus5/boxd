@@ -107,7 +107,7 @@ Release 与 Nightly 工作流会发布 Linux、macOS 与 Windows 桌面二进制
 
 ## 商用发布与质量治理
 
-boxd 以“可部署、可验证、可维护”为发布基线，而不是只有界面原型的演示项目。每次变更需要同时通过 Go 单元/竞态测试、JavaScript/CSS 静态检查、OpenAPI 路由契约校验，以及真实二进制启动后的 Playwright 端到端测试。
+boxd 以“可部署、可验证、可维护”为发布基线，而不是只有界面原型的演示项目。每次变更需要通过 Go 单元/竞态测试、JavaScript/CSS 静态检查与 OpenAPI 路由契约校验；浏览器端到端测试按需在本地或发布前运行。
 
 | 发布门禁 | 覆盖内容 |
 |---|---|
@@ -505,7 +505,7 @@ Xvfb :99 -screen 0 1600x1000x24 -nolisten tcp &
 DISPLAY=:99 MYGO_AUTOMATION=/tmp/boxd-desktop.sock \
   ./bin/boxd-desktop-e2e -data-dir /tmp/boxd-desktop-e2e
 
-go install github.com/egoist/mygo/cmd/mygo-automation@v1.0.0-beta.6
+go install github.com/egoist/mygo/plugins/automation/cmd/mygo-automation@v1.0.0-beta.14
 mygo-automation open --socket /tmp/boxd-desktop.sock
 mygo-automation snapshot -i
 mygo-automation screenshot test-results/desktop/overview.png
@@ -611,7 +611,7 @@ Web 控制台静态资源位于 `webui/`，通过 `webfiles.go` 与 Go embed 打
 
 ### 浏览器质量门禁
 
-Playwright 测试会构建并启动隔离的真实 `boxd` 实例，使用独立监听端口 `17662` 和独立数据目录，不使用 mock 后端。首次运行前安装依赖与浏览器：
+Playwright 测试不在常规 CI 中执行，可在本地或发布前按需运行。测试会构建并启动隔离的真实 `boxd` 实例，使用独立监听端口 `17662` 和独立数据目录，不使用 mock 后端。首次运行前安装依赖与浏览器：
 
 ```bash
 npm ci
@@ -626,7 +626,7 @@ npm run test:e2e
 npm run test:e2e:chromium
 ```
 
-测试报告写入 `playwright-report/`，失败时的截图、视频、Trace 和 axe 违规详情写入 `test-results/`。CI 在失败时自动上传这些诊断产物。
+测试报告写入 `playwright-report/`，失败时的截图、视频、Trace 和 axe 违规详情写入 `test-results/`。
 
 ### 引擎版本
 
@@ -640,7 +640,7 @@ GitHub Actions 包含以下工作流：
 
 | 工作流 | 触发条件 | 产物 |
 |---|---|---|
-| [`ci.yml`](.github/workflows/ci.yml) | 分支推送、Pull Request | 格式化/vet/测试/竞态、OpenAPI 与前端检查、多浏览器 Playwright、GoReleaser 全产物快照和脚本检查 |
+| [`ci.yml`](.github/workflows/ci.yml) | 分支推送、Pull Request | 格式化/vet/测试/竞态、OpenAPI 与前端静态检查、GoReleaser 全产物快照和脚本检查 |
 | [`release.yaml`](.github/workflows/release.yaml) | `v*` 标签 | 正式版本 Release、deb/rpm、Windows NSIS/绿色版、多架构 GHCR 镜像 |
 | [`nightly.yaml`](.github/workflows/nightly.yaml) | `main` 更新或手动触发 | 覆盖式 `nightly` 预发布版本 |
 | [`container.yaml`](.github/workflows/container.yaml) | `main`、Pull Request | `nightly` 与 `nightly-<sha>` GHCR 镜像；PR 只验证不推送 |
