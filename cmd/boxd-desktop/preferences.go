@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	desktop "github.com/xuthus5/boxd/internal/adapters/inbound/mygo"
@@ -14,9 +15,25 @@ import (
 const desktopPreferencesFile = "desktop-preferences.json"
 
 type desktopPreferences struct {
-	Theme         string `json:"theme,omitempty"`
-	CloseBehavior string `json:"close_behavior,omitempty"`
-	LaunchAtLogin bool   `json:"launch_at_login,omitempty"`
+	Theme           string `json:"theme,omitempty"`
+	CloseBehavior   string `json:"close_behavior,omitempty"`
+	LaunchAtLogin   bool   `json:"launch_at_login,omitempty"`
+	GPUAcceleration *bool  `json:"gpu_acceleration,omitempty"`
+}
+
+func defaultGPUAcceleration() bool {
+	return runtime.GOOS != "linux"
+}
+
+func (p desktopPreferences) gpuAccelerationEnabled() bool {
+	if p.GPUAcceleration != nil {
+		return *p.GPUAcceleration
+	}
+	return defaultGPUAcceleration()
+}
+
+func (p *desktopPreferences) setGPUAcceleration(enabled bool) {
+	p.GPUAcceleration = &enabled
 }
 
 func (p desktopPreferences) isDark() bool {

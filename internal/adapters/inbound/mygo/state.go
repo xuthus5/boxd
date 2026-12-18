@@ -5,7 +5,6 @@ import (
 	"errors"
 	"sort"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/xuthus5/boxd/control"
@@ -26,10 +25,8 @@ type snapshot struct {
 	Settings      []control.Setting
 	Connections   []kernel.Connection
 	Traffic       kernel.TrafficSnapshot
-	Observation   control.ObservationSnapshot
 	Activity      []control.ActivityLogEntry
 	KernelLogs    []kernel.LogEntry
-	Audit         []control.AuditEvent
 	Terminal      control.TerminalAccess
 
 	SubscriptionsByID map[string]control.Subscription
@@ -93,16 +90,8 @@ func loadSnapshot(ctx context.Context, app control.Application) (snapshot, error
 	if err != nil && !kernelUnavailable(err) {
 		return snapshot{}, err
 	}
-	result.Observation, err = app.Observability().Snapshot(ctx)
-	if err != nil && !kernelUnavailable(err) {
-		return snapshot{}, err
-	}
 	result.Activity = app.ActivityLogs().Recent(400)
 	result.KernelLogs = app.Observability().RecentLogs(400)
-	result.Audit, err = app.Audit().List(ctx, control.AuditFilter{Limit: 100})
-	if err != nil {
-		result.Audit = nil
-	}
 	result.Terminal, err = app.Terminal().Access(ctx, false)
 	if err != nil {
 		return snapshot{}, err
@@ -190,6 +179,46 @@ func (s snapshot) mergedLogs(appOnly, kernelOnly bool) []mergedLog {
 	return result
 }
 
+// recentMergedLogs returns the newest limit merged entries from the two
+// chronologically ordered log buffers. It avoids converting and sorting the
+// whole replay window when the overview shows only a handful of rows.
+func (s snapshot) recentMergedLogs(limit int, appOnly, kernelOnly bool) []mergedLog {
+	if limit <= 0 {
+		return nil
+	}
+	activity := s.Activity
+	if !kernelOnly && len(activity) > limit {
+		activity = activity[len(activity)-limit:]
+	}
+	kernelLogs := s.KernelLogs
+	if !appOnly && len(kernelLogs) > limit {
+		kernelLogs = kernelLogs[len(kernelLogs)-limit:]
+	}
+	kernelOffset := len(s.KernelLogs) - len(kernelLogs)
+	result := make([]mergedLog, 0, min(len(s.Activity), limit)+min(len(s.KernelLogs), limit))
+	if !kernelOnly {
+		for _, entry := range activity {
+			result = append(result, mergedLog{
+				ID: "app-" + formatUint(entry.ID), Time: entry.Time, Level: entry.Level,
+				Source: entry.Source, Message: logtext.CleanMessage(entry.Level, entry.Message), App: true,
+			})
+		}
+	}
+	if !appOnly {
+		for index, entry := range kernelLogs {
+			result = append(result, mergedLog{
+				ID: "kernel-" + formatUint(uint64(kernelOffset+index)), Time: entry.Time, Level: strings.ToLower(entry.Level),
+				Source: entry.Source, Message: logtext.CleanMessage(entry.Level, entry.Message),
+			})
+		}
+	}
+	sort.SliceStable(result, func(i, j int) bool { return result[i].Time.Before(result[j].Time) })
+	if len(result) > limit {
+		result = result[len(result)-limit:]
+	}
+	return result
+}
+
 func formatUint(value uint64) string {
 	if value == 0 {
 		return "0"
@@ -210,23 +239,4 @@ func settingBool(values map[string]string, key string, fallback bool) bool {
 		return fallback
 	}
 	return strings.EqualFold(value, "true") || value == "1"
-}
-
-type clock struct {
-	mu  sync.RWMutex
-	now time.Time
-}
-
-func newClock() *clock { return &clock{now: time.Now()} }
-
-func (c *clock) Now() time.Time {
-	c.mu.RLock()
-	defer c.mu.RUnlock()
-	return c.now
-}
-
-func (c *clock) Tick() {
-	c.mu.Lock()
-	c.now = time.Now()
-	c.mu.Unlock()
 }

@@ -846,6 +846,23 @@ func (c *Controller) settingsPage() {
 				})
 			})
 			c.sectionDivider()
+			c.sectionHeader("渲染", "选择界面渲染方式，切换后需重启 BOXD 生效", nil)
+			ui.Row().Style(style.Width(style.Fill), style.Align(style.Center)).Children(func() {
+				ui.Column().Style(style.Grow(1), style.Gap(2)).Children(func() {
+					ui.Text("GPU 加速").Style(style.FontSize(12.5), style.FontWeight(600), style.SingleLine(true))
+					// TODO(mygo 1.0): .TextColor(p.TextFaint) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					description := "使用 CPU 渲染界面，常驻内存更低 · 重启 BOXD 后生效"
+					if c.gpuAcceleration {
+						description = "使用 GPU 渲染界面，动画更流畅、内存占用更高 · 重启 BOXD 后生效"
+					}
+					ui.Text(description).Style(style.FontSize(10.5), style.TextColor(p.TextFaint), style.SingleLine(true))
+				})
+				gpuAcceleration := c.gpuAcceleration
+				switchBool(&gpuAcceleration, "GPU 加速", func(enabled bool) {
+					c.setGPUAcceleration(enabled)
+				})
+			})
+			c.sectionDivider()
 			c.sectionHeader("窗口", "控制关闭主窗口时的行为", nil)
 			ui.Row().Style(style.Width(style.Fill), style.Align(style.Center)).Children(func() {
 				ui.Column().Style(style.Grow(1), style.Gap(2)).Children(func() {

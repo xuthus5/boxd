@@ -81,6 +81,7 @@ func run() error {
 	if err != nil {
 		logger.Warn("desktop preferences could not be read; using defaults", slog.Any("error", err))
 	}
+	applyRenderingPreference(preferences.gpuAccelerationEnabled())
 	var preferencesMu sync.Mutex
 	updatePreferences := func(update func(*desktopPreferences)) error {
 		preferencesMu.Lock()
@@ -140,14 +141,15 @@ func run() error {
 
 	project := updatecheck.DefaultProject()
 	host := desktop.NewHost(loader, desktop.HostOptions{
-		Version:       version.Version,
-		Commit:        version.Commit,
-		BuiltAt:       version.Date,
-		Dark:          preferences.isDark(),
-		CloseBehavior: preferences.CloseBehavior,
-		LaunchAtLogin: launchAtLogin,
-		Project:       project,
-		UpdateChecker: githubrelease.New(project.Slug),
+		Version:         version.Version,
+		Commit:          version.Commit,
+		BuiltAt:         version.Date,
+		Dark:            preferences.isDark(),
+		CloseBehavior:   preferences.CloseBehavior,
+		LaunchAtLogin:   launchAtLogin,
+		GPUAcceleration: preferences.gpuAccelerationEnabled(),
+		Project:         project,
+		UpdateChecker:   githubrelease.New(project.Slug),
 		OnThemeChange: func(dark bool) error {
 			return updatePreferences(func(preferences *desktopPreferences) {
 				preferences.Theme = preferenceTheme(dark)
@@ -174,6 +176,11 @@ func run() error {
 				return err
 			}
 			return nil
+		},
+		OnGPUAccelerationChange: func(enabled bool) error {
+			return updatePreferences(func(preferences *desktopPreferences) {
+				preferences.setGPUAcceleration(enabled)
+			})
 		},
 	})
 	mygo.App.OnSecondInstance(func([]string, string) { host.Show() })

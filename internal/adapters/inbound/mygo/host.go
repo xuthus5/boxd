@@ -14,17 +14,19 @@ import (
 // composition root. The loader itself lives in cmd/boxd-desktop, where storage
 // and kernel drivers are wired.
 type HostOptions struct {
-	Version               string
-	Commit                string
-	BuiltAt               string
-	Dark                  bool
-	CloseBehavior         string
-	LaunchAtLogin         bool
-	OnThemeChange         func(bool) error
-	OnCloseBehaviorChange func(string) error
-	OnLaunchAtLoginChange func(bool) error
-	Project               updatecheck.Project
-	UpdateChecker         updatecheck.Checker
+	Version                 string
+	Commit                  string
+	BuiltAt                 string
+	Dark                    bool
+	CloseBehavior           string
+	LaunchAtLogin           bool
+	GPUAcceleration         bool
+	OnThemeChange           func(bool) error
+	OnCloseBehaviorChange   func(string) error
+	OnLaunchAtLoginChange   func(bool) error
+	OnGPUAccelerationChange func(bool) error
+	Project                 updatecheck.Project
+	UpdateChecker           updatecheck.Checker
 }
 
 // Host owns the single native window and optional tray icon. It never opens an
@@ -41,15 +43,17 @@ type Host struct {
 
 func NewHost(loader Loader, options HostOptions) *Host {
 	return &Host{controller: NewController(loader, ControllerOptions{
-		Dark:                  options.Dark,
-		CloseBehavior:         options.CloseBehavior,
-		LaunchAtLogin:         options.LaunchAtLogin,
-		OnThemeChange:         options.OnThemeChange,
-		OnCloseBehaviorChange: options.OnCloseBehaviorChange,
-		OnLaunchAtLoginChange: options.OnLaunchAtLoginChange,
-		OnOpenPath:            filemanager.OpenDirectory,
-		Project:               options.Project,
-		UpdateChecker:         options.UpdateChecker,
+		Dark:                    options.Dark,
+		CloseBehavior:           options.CloseBehavior,
+		LaunchAtLogin:           options.LaunchAtLogin,
+		GPUAcceleration:         options.GPUAcceleration,
+		OnThemeChange:           options.OnThemeChange,
+		OnCloseBehaviorChange:   options.OnCloseBehaviorChange,
+		OnLaunchAtLoginChange:   options.OnLaunchAtLoginChange,
+		OnGPUAccelerationChange: options.OnGPUAccelerationChange,
+		OnOpenPath:              filemanager.OpenDirectory,
+		Project:                 options.Project,
+		UpdateChecker:           options.UpdateChecker,
 	}), options: options}
 }
 
@@ -75,6 +79,9 @@ func (h *Host) Open() {
 		Content:         ui.View(h.controller.View),
 	})
 	h.controller.Attach(h.window)
+	refreshAfterShow := func() { h.controller.refresh(false) }
+	h.window.OnShow(refreshAfterShow)
+	h.window.OnRestore(refreshAfterShow)
 	h.window.OnClose(func(e *mygo.CloseEvent) {
 		if !closeShouldHide(h.quitting.Load(), h.controller.CloseBehavior()) {
 			return

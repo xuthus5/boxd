@@ -5,7 +5,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -492,14 +491,13 @@ func (c *Controller) overviewActivity() {
 				c.show(pageLogs)
 			})
 		})
-		logs := c.snapshot.mergedLogs(false, false)
+		logs := c.snapshot.recentMergedLogs(overviewActivityLimit, false, false)
 		if len(logs) == 0 {
 			c.emptyState("暂无日志", "控制面操作和内核输出会实时出现在这里。", nil)
 			return
 		}
-		start := max(0, len(logs)-overviewActivityLimit)
 		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		for _, entry := range logs[start:] {
+		for _, entry := range logs {
 			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
 				// TODO(mygo 1.0): .TextColor(p.TextFaint) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Text(entry.Time.Local().Format("15:04:05")).Style(s.FontSize(10), s.Font("monospace"), s.TextColor(p.TextFaint), s.Width(58))
@@ -871,9 +869,3 @@ func nodeTestLabel(kind control.NodeTestKind) string {
 	}
 	return labels[0]
 }
-
-func nowClock(clock *clock) string {
-	return clock.Now().Local().Format("15:04:05")
-}
-
-var _ = time.Second

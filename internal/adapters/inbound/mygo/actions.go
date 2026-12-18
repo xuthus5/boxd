@@ -84,6 +84,7 @@ func (c *Controller) testDNS() {
 				c.dnsResults = results
 				c.setNotice("DNS 探测完成", false)
 			}
+			c.invalidate()
 			c.refresh(false)
 		})
 	}()
@@ -131,6 +132,7 @@ func (c *Controller) testNodes(ids []string, kind control.NodeTestKind, target s
 			} else {
 				c.setNotice(fmt.Sprintf("已完成 %d 个节点测速", len(outcomes)), false)
 			}
+			c.invalidate()
 			c.refresh(false)
 		})
 	}()
@@ -296,6 +298,7 @@ func (c *Controller) setKernelAutoStart(enabled bool) {
 			} else {
 				c.setNotice("内核自启动设置已保存", false)
 			}
+			c.invalidate()
 			c.refresh(false)
 		})
 	}()
@@ -423,6 +426,7 @@ func (c *Controller) submitEditor() {
 			c.editorOpenSig.Set(false)
 			c.editorErr = ""
 			c.setNotice("保存完成", false)
+			c.invalidate()
 			c.refresh(false)
 		})
 	}()

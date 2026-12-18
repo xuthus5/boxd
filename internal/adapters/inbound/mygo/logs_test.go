@@ -39,6 +39,85 @@ func TestMergedLogsCleanUpstreamStrippedColorFragments(t *testing.T) {
 	}
 }
 
+func TestRecentMergedLogsUsesNewestEntriesFromBothSources(t *testing.T) {
+	base := time.Date(2026, 11, 25, 12, 0, 0, 0, time.UTC)
+	var snapshot snapshot
+	for i := 0; i < 30; i++ {
+		snapshot.Activity = append(snapshot.Activity, control.ActivityLogEntry{
+			ID: uint64(i + 1), Time: base.Add(time.Duration(2*i) * time.Second), Level: "info",
+			Source: "desktop", Message: fmt.Sprintf("app-%02d", i),
+		})
+		snapshot.KernelLogs = append(snapshot.KernelLogs, kernel.LogEntry{
+			Time: base.Add(time.Duration(2*i+1) * time.Second), Level: "info",
+			Source: "sing-box", Message: fmt.Sprintf("kernel-%02d", i),
+		})
+	}
+	logs := snapshot.recentMergedLogs(10, false, false)
+	if len(logs) != 10 {
+		t.Fatalf("logs = %d entries, want 10", len(logs))
+	}
+	if logs[0].Message != "app-25" || logs[1].Message != "kernel-25" || logs[9].Message != "kernel-29" {
+		t.Fatalf("recent logs = %+v", logs)
+	}
+	if logs[1].ID != "kernel-25" {
+		t.Fatalf("kernel log ID = %q, want kernel-25", logs[1].ID)
+	}
+}
+
+func TestSnapshotChangedForPageIgnoresOtherPagesLiveData(t *testing.T) {
+	base := snapshot{
+		Kernel:  kernel.Status{State: kernel.StateRunning},
+		Traffic: kernel.TrafficSnapshot{UploadTotal: 1, At: time.Unix(1, 0).UTC()},
+	}
+	trafficOnly := base
+	trafficOnly.Traffic = kernel.TrafficSnapshot{UploadTotal: 2, At: time.Unix(2, 0).UTC()}
+	if snapshotChangedForPage(pageLogs, base, trafficOnly) {
+		t.Fatal("traffic change rebuilt the logs page")
+	}
+	if !snapshotChangedForPage(pageOverview, base, trafficOnly) {
+		t.Fatal("traffic change did not rebuild the overview page")
+	}
+	newLogs := base
+	newLogs.Activity = []control.ActivityLogEntry{{ID: 1, Time: time.Unix(3, 0).UTC(), Message: "new"}}
+	if !snapshotChangedForPage(pageLogs, base, newLogs) {
+		t.Fatal("new activity did not rebuild the logs page")
+	}
+}
+
+func TestSnapshotChangedForPageNormalizesDisplayedTimes(t *testing.T) {
+	base := time.Date(2026, 12, 18, 12, 0, 10, 0, time.UTC)
+	previous := snapshot{
+		Kernel:    kernel.Status{State: kernel.StateRunning},
+		Traffic:   kernel.TrafficSnapshot{UploadTotal: 10, At: base},
+		Scheduler: control.SchedulerStatus{Running: true, NextRunAt: base.Add(time.Minute)},
+	}
+	next := previous
+	next.Traffic.At = base.Add(45 * time.Second)
+	next.Scheduler.NextRunAt = previous.Scheduler.NextRunAt.Add(45 * time.Second)
+	if snapshotChangedForPage(pageOverview, previous, next) {
+		t.Fatal("seconds-only timer changes rebuilt the overview page")
+	}
+	if snapshotChangedForPage(pageSettings, previous, next) {
+		t.Fatal("scheduler next-run time rebuilt the settings page")
+	}
+	next.Traffic.At = base.Add(50 * time.Second)
+	next.Traffic.UploadTotal = 11
+	if !snapshotChangedForPage(pageOverview, previous, next) {
+		t.Fatal("displayed traffic total did not rebuild the overview page")
+	}
+}
+
+func TestSnapshotChangedForPageTracksTerminalOnlyOnTerminalPage(t *testing.T) {
+	previous := snapshot{Terminal: control.TerminalAccess{Configured: false, Error: "missing"}}
+	next := snapshot{Terminal: control.TerminalAccess{Configured: true}}
+	if !snapshotChangedForPage(pageTerminal, previous, next) {
+		t.Fatal("terminal change did not rebuild the terminal page")
+	}
+	if snapshotChangedForPage(pageLogs, previous, next) {
+		t.Fatal("terminal change rebuilt the logs page")
+	}
+}
+
 func TestLogsPageNeverRendersTerminalEscapeSequences(t *testing.T) {
 	controller := newViewTestController(ControllerOptions{})
 	controller.snapshot.KernelLogs = []kernel.LogEntry{{

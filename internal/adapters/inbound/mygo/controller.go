@@ -6,15 +6,18 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"reflect"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"github.com/xuthus5/boxd/control"
 	"github.com/xuthus5/boxd/internal/updatecheck"
+	"github.com/xuthus5/boxd/kernel"
 )
 
 const (
@@ -68,24 +71,25 @@ type Controller struct {
 
 	runtime  *Runtime
 	snapshot snapshot
-	clock    *clock
 	project  updatecheck.Project
 	update   updateStatus
 
-	page          string
-	revision      *ui.Signal[int]
-	editorOpenSig *ui.Signal[bool]
-	deleteOpenSig *ui.Signal[bool]
-	loading       bool
-	busy          bool
-	refreshing    bool
-	notice        string
-	noticeErr     bool
-	noticeUntil   time.Time
-	narrow        bool
-	dark          bool
-	closeBehavior string
-	launchAtLogin bool
+	page            string
+	revision        *ui.Signal[int]
+	editorOpenSig   *ui.Signal[bool]
+	deleteOpenSig   *ui.Signal[bool]
+	loading         bool
+	busy            bool
+	refreshing      bool
+	notice          string
+	noticeErr       bool
+	noticeUntil     time.Time
+	noticePending   atomic.Bool
+	narrow          bool
+	dark            bool
+	closeBehavior   string
+	launchAtLogin   bool
+	gpuAcceleration bool
 
 	editorOpen bool
 	editor     editorState
@@ -113,15 +117,17 @@ type Controller struct {
 // deliberately separate from control-plane settings because theme choice is a
 // client concern shared by no other ingress.
 type ControllerOptions struct {
-	Dark                  bool
-	CloseBehavior         string
-	LaunchAtLogin         bool
-	OnThemeChange         func(bool) error
-	OnCloseBehaviorChange func(string) error
-	OnLaunchAtLoginChange func(bool) error
-	OnOpenPath            func(string) error
-	Project               updatecheck.Project
-	UpdateChecker         updatecheck.Checker
+	Dark                    bool
+	CloseBehavior           string
+	LaunchAtLogin           bool
+	GPUAcceleration         bool
+	OnThemeChange           func(bool) error
+	OnCloseBehaviorChange   func(string) error
+	OnLaunchAtLoginChange   func(bool) error
+	OnGPUAccelerationChange func(bool) error
+	OnOpenPath              func(string) error
+	Project                 updatecheck.Project
+	UpdateChecker           updatecheck.Checker
 }
 
 type editorKind int
@@ -207,25 +213,25 @@ func NewController(loader Loader, options ControllerOptions) *Controller {
 	ctx, cancel := context.WithCancel(context.Background())
 	project := options.Project.WithDefaults()
 	return &Controller{
-		loader:         loader,
-		options:        options,
-		clock:          newClock(),
-		project:        project,
-		update:         updateStatus{state: updateIdle},
-		page:           pageOverview,
-		revision:       ui.NewSignal(0),
-		editorOpenSig:  ui.NewSignal(false),
-		deleteOpenSig:  ui.NewSignal(false),
-		nodeTests:      make(map[string]string),
-		nodeTestKind:   control.NodeTestKindURL,
-		nodeTestURL:    "https://www.gstatic.com/generate_204",
-		terminalFamily: control.TerminalFamilyIPv4,
-		settingsDraft:  make(map[string]string),
-		ctx:            ctx,
-		cancel:         cancel,
-		dark:           options.Dark,
-		closeBehavior:  NormalizeCloseBehavior(options.CloseBehavior),
-		launchAtLogin:  options.LaunchAtLogin,
+		loader:          loader,
+		options:         options,
+		project:         project,
+		update:          updateStatus{state: updateIdle},
+		page:            pageOverview,
+		revision:        ui.NewSignal(0),
+		editorOpenSig:   ui.NewSignal(false),
+		deleteOpenSig:   ui.NewSignal(false),
+		nodeTests:       make(map[string]string),
+		nodeTestKind:    control.NodeTestKindURL,
+		nodeTestURL:     "https://www.gstatic.com/generate_204",
+		terminalFamily:  control.TerminalFamilyIPv4,
+		settingsDraft:   make(map[string]string),
+		ctx:             ctx,
+		cancel:          cancel,
+		dark:            options.Dark,
+		closeBehavior:   NormalizeCloseBehavior(options.CloseBehavior),
+		launchAtLogin:   options.LaunchAtLogin,
+		gpuAcceleration: options.GPUAcceleration,
 	}
 }
 
@@ -328,6 +334,8 @@ func (c *Controller) setLoadingError(err error) {
 	c.invalidate()
 }
 
+const autoRefreshInterval = 5 * time.Second
+
 func (c *Controller) watch() {
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
@@ -338,15 +346,34 @@ func (c *Controller) watch() {
 			return
 		case <-ticker.C:
 			ticks++
-			c.window.Update(func() {
-				c.clock.Tick()
-				c.expireNotice()
-				if ticks%5 == 0 && c.runtime != nil && !c.busy {
-					c.refresh(false)
+			refreshDue := ticks%int(autoRefreshInterval/time.Second) == 0
+			noticeDue := c.noticePending.Load()
+			if !refreshDue && !noticeDue {
+				continue
+			}
+			// RunOnMain does not request a frame by itself: handlers only
+			// invalidate when something on screen actually changed, so an
+			// unchanged poll can leave MyGo idle.
+			mygo.RunOnMain(func() {
+				if noticeDue {
+					c.expireNotice()
+				}
+				if refreshDue {
+					c.autoRefresh()
 				}
 			})
 		}
 	}
+}
+
+func (c *Controller) autoRefresh() {
+	if c.runtime == nil || c.busy || c.refreshing {
+		return
+	}
+	if c.window != nil && !c.window.IsDestroyed() && (!c.window.IsVisible() || c.window.IsMinimized()) {
+		return
+	}
+	c.refresh(false)
 }
 
 func (c *Controller) closeRuntime() {
@@ -378,29 +405,130 @@ func (c *Controller) refresh(showLoading bool) {
 		return
 	}
 	c.refreshing = true
-	if showLoading && len(c.snapshot.Subscriptions) == 0 {
-		c.loading = true
+	if showLoading {
+		if len(c.snapshot.Subscriptions) == 0 {
+			c.loading = true
+		}
+		c.invalidate()
 	}
-	c.invalidate()
 	app := c.runtime.Control
 	go func() {
 		ctx, cancel := context.WithTimeout(c.ctx, 20*time.Second)
 		defer cancel()
 		next, err := loadSnapshot(ctx, app)
-		c.window.Update(func() {
+		if c.ctx.Err() != nil {
+			return
+		}
+		c.runOnUIQuiet(func() {
+			wasLoading := c.loading
 			c.refreshing = false
 			c.loading = false
 			if err != nil {
+				previousNotice, previousErr := c.notice, c.noticeErr
 				c.setNotice("刷新失败："+err.Error(), true)
-			} else {
-				c.snapshot = next
-				c.syncDrafts()
-				if showLoading {
-					c.clearNotice()
+				if wasLoading || c.notice != previousNotice || c.noticeErr != previousErr {
+					c.invalidate()
 				}
+				return
+			}
+			changed := snapshotChangedForPage(c.page, c.snapshot, next)
+			c.snapshot = next
+			c.syncDrafts()
+			if showLoading {
+				c.clearNotice()
+			} else if changed {
+				c.invalidate()
 			}
 		})
 	}()
+}
+
+// runOnUIQuiet runs fn on the UI thread without requesting a frame afterwards.
+// Callers invalidate when state changed; an unchanged background poll then
+// leaves the window idle instead of rebuilding the whole view every cycle.
+func (c *Controller) runOnUIQuiet(fn func()) {
+	if c.window != nil && !c.window.IsDestroyed() {
+		mygo.RunOnMain(fn)
+		return
+	}
+	c.runOnUI(fn)
+}
+
+// snapshotChangedForPage reports whether the current page shows anything that
+// changed. Volatile data used only by other pages must not trigger a full
+// native view rebuild.
+func snapshotChangedForPage(page string, previous, next snapshot) bool {
+	return !reflect.DeepEqual(pageViewState(page, previous), pageViewState(page, next))
+}
+
+// pageViewState keeps only the snapshot fields a page renders. Times shown
+// with minute precision are truncated so a fresh sample timestamp alone does
+// not keep rebuilding an otherwise unchanged view.
+func pageViewState(page string, s snapshot) snapshot {
+	switch page {
+	case pageOverview:
+		if s.Kernel.State != kernel.StateRunning {
+			s.Connections = nil
+			s.Traffic = kernel.TrafficSnapshot{}
+		} else {
+			s.Traffic.At = s.Traffic.At.Truncate(time.Minute)
+		}
+		s.Kernel.StartedAt = time.Time{}
+		s.Kernel.Revision = ""
+		s.Capabilities = kernel.EngineDescriptor{Kind: s.Capabilities.Kind, Version: s.Capabilities.Version}
+		s.Scheduler.IntervalSeconds = 0
+		s.Scheduler.LastRunAt = time.Time{}
+		s.Scheduler.LastError = ""
+		s.Scheduler.NextRunAt = s.Scheduler.NextRunAt.Truncate(time.Minute)
+		s.Inbounds = nil
+		s.Settings = nil
+		s.Terminal = control.TerminalAccess{}
+		s.SubscriptionsByID = nil
+		s.NodesByID = nil
+		s.GroupsByID = nil
+		s.ChainsByID = nil
+		s.SettingsByKey = nil
+		return s
+	case pageAbout:
+		return snapshot{}
+	case pageSubscriptions:
+		return snapshot{
+			Subscriptions: s.Subscriptions,
+			Catalog:       control.EgressCatalog{Nodes: s.Catalog.Nodes},
+		}
+	case pageNodes:
+		return snapshot{Catalog: control.EgressCatalog{Nodes: s.Catalog.Nodes, Groups: s.Catalog.Groups}}
+	case pageEgress:
+		return snapshot{Catalog: s.Catalog}
+	case pageRoutes:
+		return snapshot{Routes: s.Routes, Catalog: s.Catalog}
+	case pageDNS:
+		return snapshot{DNS: s.DNS}
+	case pageRuleSets:
+		return snapshot{RuleSets: s.RuleSets}
+	case pageLogs:
+		return snapshot{Activity: s.Activity, KernelLogs: s.KernelLogs}
+	case pageConnections:
+		return snapshot{
+			Kernel:      kernel.Status{State: s.Kernel.State},
+			Connections: s.Connections,
+			Routes:      s.Routes,
+			Inbounds:    s.Inbounds,
+			Catalog:     s.Catalog,
+		}
+	case pageTerminal:
+		return snapshot{Terminal: s.Terminal}
+	case pageSettings:
+		s.Scheduler = control.SchedulerStatus{Running: s.Scheduler.Running}
+		return snapshot{
+			Scheduler:     s.Scheduler,
+			Inbounds:      s.Inbounds,
+			Settings:      s.Settings,
+			SettingsByKey: s.SettingsByKey,
+		}
+	default:
+		return s
+	}
 }
 
 func (c *Controller) syncDrafts() {
@@ -441,6 +569,7 @@ func (c *Controller) run(label string, fn func(context.Context, control.Applicat
 			} else {
 				c.setNotice(label+"完成", false)
 			}
+			c.invalidate()
 			c.refresh(false)
 		})
 	}()
@@ -458,6 +587,7 @@ func (c *Controller) setNotice(message string, isError bool) {
 	c.noticeErr = isError
 	c.noticeUntil = time.Time{}
 	if message == "" || c.busy {
+		c.noticePending.Store(false)
 		return
 	}
 	ttl := noticeSuccessTTL
@@ -465,6 +595,7 @@ func (c *Controller) setNotice(message string, isError bool) {
 		ttl = noticeErrorTTL
 	}
 	c.noticeUntil = time.Now().Add(ttl)
+	c.noticePending.Store(true)
 }
 
 // setStickyNotice is for failures that explain an unavailable screen. They
@@ -473,12 +604,14 @@ func (c *Controller) setStickyNotice(message string, isError bool) {
 	c.notice = message
 	c.noticeErr = isError
 	c.noticeUntil = time.Time{}
+	c.noticePending.Store(false)
 }
 
 func (c *Controller) clearNotice() {
 	c.notice = ""
 	c.noticeErr = false
 	c.noticeUntil = time.Time{}
+	c.noticePending.Store(false)
 	c.invalidate()
 }
 
@@ -531,6 +664,27 @@ func (c *Controller) setLaunchAtLogin(enabled bool) {
 		if err := c.options.OnLaunchAtLoginChange(enabled); err != nil {
 			c.launchAtLogin = previous
 			c.setNotice("开机自启动设置失败："+err.Error(), true)
+		}
+	}
+	c.invalidate()
+}
+
+func (c *Controller) GPUAcceleration() bool {
+	return c.gpuAcceleration
+}
+
+func (c *Controller) setGPUAcceleration(enabled bool) {
+	if enabled == c.gpuAcceleration {
+		return
+	}
+	previous := c.gpuAcceleration
+	c.gpuAcceleration = enabled
+	if c.options.OnGPUAccelerationChange != nil {
+		if err := c.options.OnGPUAccelerationChange(enabled); err != nil {
+			c.gpuAcceleration = previous
+			c.setNotice("GPU 加速设置失败："+err.Error(), true)
+		} else {
+			c.setNotice("GPU 加速设置已保存，重启 BOXD 后生效", false)
 		}
 	}
 	c.invalidate()
