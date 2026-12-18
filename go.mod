@@ -6,10 +6,10 @@ require (
 	github.com/egoist/mygo v1.0.0-beta.14
 	github.com/gofrs/flock v0.13.2
 	github.com/gofrs/uuid/v5 v5.5.1
-	github.com/sagernet/sing v0.9.7-0.20261130041537-fdbcdfd4788f
-	github.com/sagernet/sing-box v1.14.7
+	github.com/sagernet/sing v0.9.7-0.20261206004712-46da6330808e
+	github.com/sagernet/sing-box v1.14.9
 	github.com/tc-hib/winres v0.3.1
-	golang.org/x/mod v0.43.0
+	golang.org/x/mod v0.44.0
 	golang.org/x/net v0.65.0
 	golang.org/x/sys v0.51.0
 	modernc.org/sqlite v1.64.0
@@ -41,9 +41,9 @@ require (
 	github.com/dgryski/go-camellia v0.0.0-20191119043421-69a8a13fb23d // indirect
 	github.com/dgryski/go-metro v0.0.0-20180109044635-280f6062b5bc // indirect
 	github.com/dustin/go-humanize v1.1.0 // indirect
-	github.com/ebitengine/purego v0.11.1 // indirect
+	github.com/ebitengine/purego v0.11.3 // indirect
 	github.com/florianl/go-nfqueue/v2 v2.1.0 // indirect
-	github.com/fsnotify/fsnotify v1.9.0 // indirect
+	github.com/fsnotify/fsnotify v1.10.1 // indirect
 	github.com/fxamacker/cbor/v2 v2.9.0 // indirect
 	github.com/gaissmai/bart v0.26.1 // indirect
 	github.com/go-chi/chi/v5 v5.5.0 // indirect
@@ -132,7 +132,7 @@ require (
 	github.com/sagernet/cronet-go/lib/tvos_arm64_simulator v0.0.0-20261126082848-2767273ce7ab // indirect
 	github.com/sagernet/cronet-go/lib/windows_amd64 v0.0.0-20261126082848-2767273ce7ab // indirect
 	github.com/sagernet/cronet-go/lib/windows_arm64 v0.0.0-20261126082848-2767273ce7ab // indirect
-	github.com/sagernet/fswatch v0.1.2 // indirect
+	github.com/sagernet/fswatch v0.1.3-0.20261206004412-0f3da2cc8c36 // indirect
 	github.com/sagernet/gliderssh v0.3.4-0.20261023092853-e0cad6d28647 // indirect
 	github.com/sagernet/gvisor v0.0.0-20260727.0-sing-box-mod.1 // indirect
 	github.com/sagernet/netlink v0.0.0-20261125120807-b006b90aa077 // indirect
@@ -140,15 +140,15 @@ require (
 	github.com/sagernet/quic-go v0.61.0-sing-box-mod.16 // indirect
 	github.com/sagernet/sing-cloudflared v0.1.4-0.20261130041832-2a193a6e353e // indirect
 	github.com/sagernet/sing-mux v0.3.10-0.20261130041420-bc4e03cf6f04 // indirect
-	github.com/sagernet/sing-openconnect v0.1.1-0.20261130041732-0b1d63c5595c // indirect
+	github.com/sagernet/sing-openconnect v0.1.1-0.20261203142749-a72ef1dd4ddf // indirect
 	github.com/sagernet/sing-openvpn v0.1.1-0.20261125120933-494cce526aab // indirect
-	github.com/sagernet/sing-quic v0.7.2-0.20261130061349-ffca1ff8aeb0 // indirect
+	github.com/sagernet/sing-quic v0.7.2-0.20261207120018-a512d1004402 // indirect
 	github.com/sagernet/sing-shadowsocks v0.2.9-0.20260929204512-65740e0f0e3e // indirect
 	github.com/sagernet/sing-shadowsocks2 v0.2.2-0.20261130040933-46f0d2cda3d6 // indirect
 	github.com/sagernet/sing-shadowtls v0.2.2-0.20261130041900-48a23e99c5db // indirect
 	github.com/sagernet/sing-snell v0.0.0-20261130040758-408285b2f496 // indirect
-	github.com/sagernet/sing-tun v0.9.7-0.20261130044644-dcdf1d3ba7de // indirect
-	github.com/sagernet/sing-usbip v0.0.0-20260817040617-28bd42667eca // indirect
+	github.com/sagernet/sing-tun v0.9.7-0.20261210153310-9920e8469dfc // indirect
+	github.com/sagernet/sing-usbip v0.0.0-20261207105222-acdb2783a594 // indirect
 	github.com/sagernet/sing-vmess v0.2.9-0.20261130040717-f97239c0f17e // indirect
 	github.com/sagernet/smux v1.5.50-sing-box-mod.1 // indirect
 	github.com/sagernet/tailscale v1.102.1-sing-box-1.14-mod.5.0.20261019070639-79c1732442a9 // indirect
