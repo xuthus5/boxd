@@ -2045,7 +2045,6 @@ const DNS_RULE_ACTIONS = [
   { id: 'reject', label: '拒绝解析' },
   { id: 'predefined', label: '返回指定响应' },
 ];
-const DNS_QUERY_TYPES = ['A', 'AAAA', 'CNAME', 'MX', 'NS', 'PTR', 'SOA', 'SRV', 'TXT', 'CAA', 'HTTPS', 'SVCB', 'ANY'];
 const DNS_RCODES = ['NOERROR', 'NXDOMAIN', 'REFUSED', 'SERVFAIL', 'FORMERR', 'NOTIMP'];
 
 function dnsRuleActionLabel(rule) {
@@ -2832,10 +2831,6 @@ function listValues(value) {
 
 function matchLines(values) {
   return Array.isArray(values) ? values.join('\n') : '';
-}
-
-function layerCheckboxValue(value) {
-  return value ? 'true' : 'false';
 }
 
 function describeRuleForForm(rule) {
