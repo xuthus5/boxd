@@ -46,6 +46,10 @@ version="${VERSION:-${tag}}"
 commit="${GITHUB_SHA:-$(git rev-parse HEAD)}"
 image="${CONTAINER_IMAGE:-ghcr.io/${GH_REPO,,}}"
 
+list_releases_json() {
+  gh api --paginate "repos/${GH_REPO}/releases?per_page=100" | jq -s 'add // []'
+}
+
 resolve_release_json() {
   local target_tag="$1"
   local response
@@ -53,8 +57,12 @@ resolve_release_json() {
     printf '%s\n' "${response}"
     return 0
   fi
-  response="$(gh api --paginate "repos/${GH_REPO}/releases?per_page=100" | jq -s 'add // []')"
-  jq -c --arg tag "${target_tag}" '[.[] | select(.tag_name == $tag)][0] // empty' <<<"${response}"
+  response="$(list_releases_json)"
+  jq -c --arg tag "${target_tag}" '
+    ([.[] | select(.tag_name == $tag and (.draft | not))] | sort_by(.created_at // "") | last)
+    // ([.[] | select(.tag_name == $tag)] | sort_by(.created_at // "") | last)
+    // empty
+  ' <<<"${response}"
 }
 
 write_release_json() {
@@ -75,19 +83,6 @@ write_release_json_by_id() {
   gh api "repos/${GH_REPO}/releases/${id}" | jq '.' > "${destination}"
 }
 
-upload_release_asset() {
-  local id="$1"
-  local file="$2"
-  local name encoded_name
-  name="$(basename "${file}")"
-  encoded_name="$(jq -rn --arg name "${name}" '$name | @uri')"
-  gh api \
-    --method POST \
-    -H "Content-Type: application/octet-stream" \
-    "repos/${GH_REPO}/releases/${id}/assets?name=${encoded_name}" \
-    --input "${file}" >/dev/null
-}
-
 delete_release_assets() {
   local id="$1"
   local assets_json asset_id
@@ -101,14 +96,33 @@ delete_release_assets() {
 
 cleanup_legacy_nightly_releases() {
   local releases_json release_id release_tag encoded_tag
-  releases_json="$(gh api --paginate "repos/${GH_REPO}/releases?per_page=100" | jq -s 'add // []')"
+  releases_json="$(list_releases_json)"
   while IFS=$'\t' read -r release_id release_tag; do
-    [[ -n "${release_id}" && -n "${release_tag}" ]] || continue
-    echo "Removing legacy nightly release ${release_tag}"
+    [[ -n "${release_id}" ]] || continue
+    echo "Removing legacy nightly release ${release_tag:-${release_id}}"
     gh api --method DELETE "repos/${GH_REPO}/releases/${release_id}" >/dev/null
-    encoded_tag="$(jq -rn --arg tag "${release_tag}" '$tag | @uri')"
-    gh api --method DELETE "repos/${GH_REPO}/git/refs/tags/${encoded_tag}" >/dev/null 2>&1 || true
-  done < <(jq -r '.[] | select((.name // "") == "BOXD Nightly" and ((.tag_name // "") | startswith("untagged-"))) | [.id, .tag_name] | @tsv' <<<"${releases_json}")
+    if [[ -n "${release_tag}" ]]; then
+      encoded_tag="$(jq -rn --arg tag "${release_tag}" '$tag | @uri')"
+      gh api --method DELETE "repos/${GH_REPO}/git/refs/tags/${encoded_tag}" >/dev/null 2>&1 || true
+    fi
+  done < <(jq -r '
+    .[] | select(
+      (((.tag_name // "") | startswith("untagged-")) and ((.tag_name // "") != "nightly"))
+      or (((.name // "") == "BOXD Nightly") and ((.tag_name // "") != "nightly"))
+    ) | [.id, (.tag_name // "")] | @tsv
+  ' <<<"${releases_json}")
+}
+
+cleanup_duplicate_nightly_releases() {
+  local keep_id="$1"
+  local releases_json release_id
+  releases_json="$(list_releases_json)"
+  while IFS= read -r release_id; do
+    [[ -n "${release_id}" && "${release_id}" != "${keep_id}" ]] || continue
+    echo "Removing duplicate nightly release ${release_id}"
+    gh api --method DELETE "repos/${GH_REPO}/releases/${release_id}" >/dev/null
+  done < <(jq -r --arg tag "nightly" --argjson keep "${keep_id}" \
+    '.[] | select(.tag_name == $tag and .id != $keep) | .id' <<<"${releases_json}")
 }
 
 prepare_nightly_release() {
@@ -134,8 +148,7 @@ prepare_nightly_release() {
   else
     release_id="$(jq -r '.id' <<<"${release_json}")"
     echo "Clearing release notes and assets for ${tag}"
-    jq -n --arg commit "${commit}" '{
-      target_commitish: $commit,
+    jq -n '{
       name: "BOXD Nightly",
       body: "",
       draft: false,
@@ -145,6 +158,7 @@ prepare_nightly_release() {
     delete_release_assets "${release_id}"
   fi
   release_id="$(jq -r '.id' <<<"${release_json}")"
+  cleanup_duplicate_nightly_releases "${release_id}"
   write_release_json_by_id "${release_id}" "${work}/release-before.json"
 }
 
@@ -179,9 +193,7 @@ if [[ -n "${local_assets}" ]]; then
   fi
   if [[ "${channel}" == "nightly" ]]; then
     echo "Uploading release assets to ${tag}"
-    for file in "${raw_assets}"/*; do
-      upload_release_asset "${release_id}" "${file}"
-    done
+    gh release upload "${tag}" "${raw_assets}"/* --clobber
     write_release_json_by_id "${release_id}" "${work}/release-before.json"
   else
     echo "Uploading release assets to draft ${tag}"
@@ -215,8 +227,10 @@ go run ./cmd/release-notes manifest \
 
 echo "Uploading manifest and checksums"
 if [[ "${channel}" == "nightly" ]]; then
-  upload_release_asset "${release_id}" "${generated}/boxd-manifest.json"
-  upload_release_asset "${release_id}" "${generated}/checksums.txt"
+  gh release upload "${tag}" \
+    "${generated}/boxd-manifest.json" \
+    "${generated}/checksums.txt" \
+    --clobber
   write_release_json_by_id "${release_id}" "${work}/release-final.json"
 else
   gh release upload "${tag}" \
