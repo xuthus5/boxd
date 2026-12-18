@@ -93,11 +93,38 @@ jobs:
             latest=auto
 
       - name: Build and push
+        id: build_push
+        continue-on-error: ${{ github.event_name == 'push' }}
         uses: docker/build-push-action@v7
         with:
           context: .
           platforms: ${{ github.event_name == 'pull_request' && 'linux/amd64' || 'linux/amd64,linux/arm64' }}
           push: ${{ github.event_name == 'push' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          annotations: ${{ steps.meta.outputs.annotations }}
+          build-args: |
+            VERSION=${{ steps.image.outputs.version }}
+            COMMIT=${{ github.sha }}
+            BUILD_DATE=${{ steps.image.outputs.build_date }}
+          provenance: mode=max
+          sbom: true
+          cache-from: type=gha,scope=boxd-container
+          cache-to: type=gha,mode=max,scope=boxd-container
+
+      # GHCR can transiently reject a push with "denied: denied" even after login
+      # succeeds. Retry once with a short delay before failing the job.
+      - name: Wait before retrying container push
+        if: github.event_name == 'push' && steps.build_push.outcome == 'failure'
+        run: sleep 30
+
+      - name: Retry build and push
+        if: github.event_name == 'push' && steps.build_push.outcome == 'failure'
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           annotations: ${{ steps.meta.outputs.annotations }}
