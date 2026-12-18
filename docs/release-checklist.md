@@ -90,6 +90,6 @@ not approved until every required item is complete.
 ## 7. Post-release
 
 - Monitor CI and issue reports for regressions.
-- Confirm the nightly workflow produces a newer build from `main`.
+- Confirm the nightly workflow updates the single `nightly` release with a newer build from `main`, and does not leave `untagged-*` nightly releases behind.
 - Record any follow-up work in the next milestone rather than silently
   extending the released scope.

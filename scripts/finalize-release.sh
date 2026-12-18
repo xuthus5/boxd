@@ -16,6 +16,10 @@ if [[ -z "${tag}" ]]; then
     tag="${GITHUB_REF_NAME:?GITHUB_REF_NAME is required}"
   fi
 fi
+if [[ "${channel}" == "nightly" && "${tag}" != "nightly" ]]; then
+  echo "nightly channel must use the nightly tag" >&2
+  exit 2
+fi
 
 export GH_REPO="${GH_REPO:-${GITHUB_REPOSITORY:?GITHUB_REPOSITORY is required}}"
 for required in gh jq; do
@@ -37,12 +41,128 @@ esac
 rm -rf -- "${work}"
 mkdir -p "${raw_assets}" "${generated}" "${downloaded}"
 
+published_at="${PUBLISHED_AT:-$(date -u +%Y-%m-%dT%H:%M:%SZ)}"
+version="${VERSION:-${tag}}"
+commit="${GITHUB_SHA:-$(git rev-parse HEAD)}"
+image="${CONTAINER_IMAGE:-ghcr.io/${GH_REPO,,}}"
+
+resolve_release_json() {
+  local target_tag="$1"
+  local response
+  if response="$(gh api "repos/${GH_REPO}/releases/tags/${target_tag}" 2>/dev/null)"; then
+    printf '%s\n' "${response}"
+    return 0
+  fi
+  response="$(gh api --paginate "repos/${GH_REPO}/releases?per_page=100" | jq -s 'add // []')"
+  jq -c --arg tag "${target_tag}" '[.[] | select(.tag_name == $tag)][0] // empty' <<<"${response}"
+}
+
+write_release_json() {
+  local target_tag="$1"
+  local destination="$2"
+  local response
+  response="$(resolve_release_json "${target_tag}")"
+  if [[ -z "${response}" ]]; then
+    echo "release ${target_tag} could not be resolved" >&2
+    exit 1
+  fi
+  jq '.' <<<"${response}" > "${destination}"
+}
+
+write_release_json_by_id() {
+  local id="$1"
+  local destination="$2"
+  gh api "repos/${GH_REPO}/releases/${id}" | jq '.' > "${destination}"
+}
+
+upload_release_asset() {
+  local id="$1"
+  local file="$2"
+  local name encoded_name
+  name="$(basename "${file}")"
+  encoded_name="$(jq -rn --arg name "${name}" '$name | @uri')"
+  gh api \
+    --method POST \
+    -H "Content-Type: application/octet-stream" \
+    "repos/${GH_REPO}/releases/${id}/assets?name=${encoded_name}" \
+    --input "${file}" >/dev/null
+}
+
+delete_release_assets() {
+  local id="$1"
+  local assets_json asset_id
+  assets_json="$(gh api --paginate "repos/${GH_REPO}/releases/${id}/assets?per_page=100" | jq -s 'add // []')"
+  while IFS= read -r asset_id; do
+    if [[ -n "${asset_id}" ]]; then
+      gh api --method DELETE "repos/${GH_REPO}/releases/assets/${asset_id}" >/dev/null
+    fi
+  done < <(jq -r '.[].id' <<<"${assets_json}")
+}
+
+cleanup_legacy_nightly_releases() {
+  local releases_json release_id release_tag encoded_tag
+  releases_json="$(gh api --paginate "repos/${GH_REPO}/releases?per_page=100" | jq -s 'add // []')"
+  while IFS=$'\t' read -r release_id release_tag; do
+    [[ -n "${release_id}" && -n "${release_tag}" ]] || continue
+    echo "Removing legacy nightly release ${release_tag}"
+    gh api --method DELETE "repos/${GH_REPO}/releases/${release_id}" >/dev/null
+    encoded_tag="$(jq -rn --arg tag "${release_tag}" '$tag | @uri')"
+    gh api --method DELETE "repos/${GH_REPO}/git/refs/tags/${encoded_tag}" >/dev/null 2>&1 || true
+  done < <(jq -r '.[] | select((.name // "") == "BOXD Nightly" and ((.tag_name // "") | startswith("untagged-"))) | [.id, .tag_name] | @tsv' <<<"${releases_json}")
+}
+
+prepare_nightly_release() {
+  local release_json release_id
+  release_json="$(resolve_release_json "${tag}")"
+  if [[ -z "${release_json}" ]]; then
+    echo "Creating release ${tag}"
+    release_json="$(
+      jq -n \
+        --arg tag "${tag}" \
+        --arg commit "${commit}" \
+        '{
+          tag_name: $tag,
+          target_commitish: $commit,
+          name: "BOXD Nightly",
+          body: "",
+          draft: false,
+          prerelease: true,
+          make_latest: "false",
+          generate_release_notes: false
+        }' | gh api --method POST "repos/${GH_REPO}/releases" --input -
+    )"
+  else
+    release_id="$(jq -r '.id' <<<"${release_json}")"
+    echo "Clearing release notes and assets for ${tag}"
+    jq -n --arg commit "${commit}" '{
+      target_commitish: $commit,
+      name: "BOXD Nightly",
+      body: "",
+      draft: false,
+      prerelease: true,
+      make_latest: "false"
+    }' | gh api --method PATCH "repos/${GH_REPO}/releases/${release_id}" --input - >/dev/null
+    delete_release_assets "${release_id}"
+  fi
+  release_id="$(jq -r '.id' <<<"${release_json}")"
+  write_release_json_by_id "${release_id}" "${work}/release-before.json"
+}
+
+if [[ "${channel}" == "nightly" ]]; then
+  cleanup_legacy_nightly_releases
+  prepare_nightly_release
+  release_id="$(jq -r '.id' "${work}/release-before.json")"
+fi
+
 if [[ -n "${local_assets}" ]]; then
   if [[ ! -f "${local_assets}/artifacts.json" ]]; then
     echo "missing GoReleaser artifact index: ${local_assets}/artifacts.json" >&2
     exit 1
   fi
   while IFS=$'\t' read -r name path; do
+    case "${name}" in
+      checksums.txt|boxd-manifest.json) continue ;;
+    esac
     source_path="${path}"
     if [[ "${source_path}" != /* ]]; then
       source_path="${root}/${source_path}"
@@ -57,47 +177,30 @@ if [[ -n "${local_assets}" ]]; then
     echo "no release assets found under ${local_assets}" >&2
     exit 1
   fi
-  echo "Uploading release assets to draft ${tag}"
-  gh release upload "${tag}" "${raw_assets}"/* --clobber
+  if [[ "${channel}" == "nightly" ]]; then
+    echo "Uploading release assets to ${tag}"
+    for file in "${raw_assets}"/*; do
+      upload_release_asset "${release_id}" "${file}"
+    done
+    write_release_json_by_id "${release_id}" "${work}/release-before.json"
+  else
+    echo "Uploading release assets to draft ${tag}"
+    gh release upload "${tag}" "${raw_assets}"/* --clobber
+    write_release_json "${tag}" "${work}/release-before.json"
+    release_id="$(jq -r '.id' "${work}/release-before.json")"
+  fi
   cp -f "${raw_assets}"/* "${downloaded}/"
   echo "Using uploaded local assets for ${tag}"
 else
   echo "Downloading attached assets for ${tag}"
   gh release download "${tag}" --dir "${downloaded}" --clobber
+  if [[ "${channel}" == "nightly" ]]; then
+    write_release_json_by_id "${release_id}" "${work}/release-before.json"
+  else
+    write_release_json "${tag}" "${work}/release-before.json"
+  fi
+  release_id="$(jq -r '.id' "${work}/release-before.json")"
 fi
-
-resolve_release_json() {
-  local target_tag="$1"
-  local response
-  if response="$(gh api "repos/${GH_REPO}/releases/tags/${target_tag}" 2>/dev/null)"; then
-    printf '%s\n' "${response}"
-    return 0
-  fi
-  response="$(gh api "repos/${GH_REPO}/releases?per_page=100")"
-  jq -c --arg tag "${target_tag}" '[.[] | select(.tag_name == $tag)][0] // empty' <<<"${response}"
-}
-
-write_release_json() {
-  local target_tag="$1"
-  local destination="$2"
-  local response
-  response="$(resolve_release_json "${target_tag}")"
-  if [[ -z "${response}" ]]; then
-    echo "release ${target_tag} could not be resolved" >&2
-    exit 1
-  fi
-  # Keep GitHub's browser_download_url. Draft releases can reference an
-  # internal tag, so rebuilding the URL from the requested tag may 404.
-  jq '.' <<<"${response}" > "${destination}"
-}
-
-write_release_json "${tag}" "${work}/release-before.json"
-release_id="$(jq -r '.id' "${work}/release-before.json")"
-
-published_at="${PUBLISHED_AT:-$(date -u +%Y-%m-%dT%H:%M:%SZ)}"
-version="${VERSION:-${tag}}"
-commit="${GITHUB_SHA:-$(git rev-parse HEAD)}"
-image="${CONTAINER_IMAGE:-ghcr.io/${GH_REPO,,}}"
 
 go run ./cmd/release-notes manifest \
   --release-json "${work}/release-before.json" \
@@ -111,13 +214,18 @@ go run ./cmd/release-notes manifest \
   --container-image "${image}"
 
 echo "Uploading manifest and checksums"
-gh release upload "${tag}" \
-  "${generated}/boxd-manifest.json" \
-  "${generated}/checksums.txt" \
-  --clobber
+if [[ "${channel}" == "nightly" ]]; then
+  upload_release_asset "${release_id}" "${generated}/boxd-manifest.json"
+  upload_release_asset "${release_id}" "${generated}/checksums.txt"
+  write_release_json_by_id "${release_id}" "${work}/release-final.json"
+else
+  gh release upload "${tag}" \
+    "${generated}/boxd-manifest.json" \
+    "${generated}/checksums.txt" \
+    --clobber
+  write_release_json "${tag}" "${work}/release-final.json"
+fi
 cp -f "${generated}/boxd-manifest.json" "${generated}/checksums.txt" "${downloaded}/"
-
-write_release_json "${tag}" "${work}/release-final.json"
 render_args=(
   --release-json "${work}/release-final.json"
   --assets "${downloaded}"
@@ -134,15 +242,17 @@ fi
 go run ./cmd/release-notes render "${render_args[@]}" --out "${generated}/release-notes.md"
 
 echo "Updating release notes"
-jq -Rs '{body: .}' "${generated}/release-notes.md" | \
-  gh api --method PATCH "repos/${GH_REPO}/releases/${release_id}" --input - >/dev/null
-if [[ "${channel}" == "stable" ]]; then
+if [[ "${channel}" == "nightly" ]]; then
+  jq -Rs '{body: ., name: "BOXD Nightly", draft: false, prerelease: true, make_latest: "false"}' \
+    "${generated}/release-notes.md" | \
+    gh api --method PATCH "repos/${GH_REPO}/releases/${release_id}" --input - >/dev/null
+else
+  jq -Rs '{body: .}' "${generated}/release-notes.md" | \
+    gh api --method PATCH "repos/${GH_REPO}/releases/${release_id}" --input - >/dev/null
   if [[ "$(jq -r '.prerelease // false' "${work}/release-final.json")" == "true" ]]; then
     jq -n '{draft: false}' | gh api --method PATCH "repos/${GH_REPO}/releases/${release_id}" --input - >/dev/null
   else
     jq -n '{draft: false, make_latest: "true"}' | gh api --method PATCH "repos/${GH_REPO}/releases/${release_id}" --input - >/dev/null
   fi
-else
-  jq -n '{draft: false}' | gh api --method PATCH "repos/${GH_REPO}/releases/${release_id}" --input - >/dev/null
 fi
 echo "Release ${tag} is published"

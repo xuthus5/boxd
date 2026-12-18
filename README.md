@@ -658,7 +658,7 @@ GitHub Actions 包含以下工作流：
 - 记录版本、提交、资产分类、大小、SHA-256、Release 下载地址和 GHCR 镜像信息的 `boxd-manifest.json`。
 - 覆盖全部发布资产的 `checksums.txt`。
 
-`release.yaml` 先创建 Draft Release，再由 `scripts/finalize-release.sh` 下载并校验全部资产、生成 manifest/checksums、渲染分类 Release Note，并验证每个下载链接。任一校验失败时 Release 保持 Draft，不会对外发布。Nightly 复用同一条产物与说明链路，并显示覆盖式构建警告。
+`release.yaml` 先创建 Draft Release，再由 `scripts/finalize-release.sh` 下载并校验全部资产、生成 manifest/checksums、渲染分类 Release Note，并验证每个下载链接。任一校验失败时 Release 保持 Draft，不会对外发布。Nightly 复用同一条产物与说明链路，并显示覆盖式构建警告；它始终复用单个 `nightly` Release，每次构建先清空旧说明和附件，再上传新产物与说明，并清理历史遗留的 `untagged-*` nightly Release 与标签。
 
 `ci.yml` 会执行 `goreleaser check` 和 `goreleaser release --snapshot --clean`，实际检查安装包、归档内容、Windows GUI 子系统与 Docker 多架构构建。正式 tag 的镜像由 GoReleaser 推送；`container.yaml` 只负责 `main` 的 nightly 镜像，避免重复发布。
 
