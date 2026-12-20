@@ -83,6 +83,22 @@ write_release_json_by_id() {
   gh api "repos/${GH_REPO}/releases/${id}" | jq '.' > "${destination}"
 }
 
+normalize_release_json() {
+  local target_tag="$1"
+  local file="$2"
+  local tmp="${file}.tmp"
+  jq --arg tag "${target_tag}" '
+    .tag_name = $tag |
+    .assets |= map(
+      .browser_download_url |=
+        (if test("/releases/download/[^/]+/") then
+           sub("/releases/download/[^/]+/"; "/releases/download/" + ($tag | @uri) + "/")
+         else . end)
+    )
+  ' "${file}" > "${tmp}"
+  mv -f -- "${tmp}" "${file}"
+}
+
 delete_release_assets() {
   local id="$1"
   local assets_json asset_id
@@ -214,6 +230,8 @@ else
   release_id="$(jq -r '.id' "${work}/release-before.json")"
 fi
 
+normalize_release_json "${tag}" "${work}/release-before.json"
+
 go run ./cmd/release-notes manifest \
   --release-json "${work}/release-before.json" \
   --assets "${downloaded}" \
@@ -239,6 +257,7 @@ else
     --clobber
   write_release_json "${tag}" "${work}/release-final.json"
 fi
+normalize_release_json "${tag}" "${work}/release-final.json"
 cp -f "${generated}/boxd-manifest.json" "${generated}/checksums.txt" "${downloaded}/"
 render_args=(
   --release-json "${work}/release-final.json"
@@ -264,9 +283,24 @@ else
   jq -Rs '{body: .}' "${generated}/release-notes.md" | \
     gh api --method PATCH "repos/${GH_REPO}/releases/${release_id}" --input - >/dev/null
   if [[ "$(jq -r '.prerelease // false' "${work}/release-final.json")" == "true" ]]; then
-    jq -n '{draft: false}' | gh api --method PATCH "repos/${GH_REPO}/releases/${release_id}" --input - >/dev/null
+    jq -n --arg tag "${tag}" --arg commit "${commit}" '{
+      tag_name: $tag,
+      target_commitish: $commit,
+      draft: false
+    }' | gh api --method PATCH "repos/${GH_REPO}/releases/${release_id}" --input - >/dev/null
   else
-    jq -n '{draft: false, make_latest: "true"}' | gh api --method PATCH "repos/${GH_REPO}/releases/${release_id}" --input - >/dev/null
+    jq -n --arg tag "${tag}" --arg commit "${commit}" '{
+      tag_name: $tag,
+      target_commitish: $commit,
+      draft: false,
+      make_latest: "true"
+    }' | gh api --method PATCH "repos/${GH_REPO}/releases/${release_id}" --input - >/dev/null
+  fi
+  write_release_json "${tag}" "${work}/release-published.json"
+  published_tag="$(jq -r '.tag_name // empty' "${work}/release-published.json")"
+  if [[ "${published_tag}" != "${tag}" ]]; then
+    echo "published release tag is ${published_tag:-unknown}, expected ${tag}" >&2
+    exit 1
   fi
 fi
 echo "Release ${tag} is published"
