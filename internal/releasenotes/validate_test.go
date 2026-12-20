@@ -58,11 +58,20 @@ func TestVerifyURLsUsesPublicURLAfterPublishing(t *testing.T) {
 		switch r.URL.Path {
 		case "/api/assets/1":
 			apiHits.Add(1)
-			http.NotFound(w, r)
+			if r.Method != http.MethodGet {
+				t.Errorf("API method = %q, want GET", r.Method)
+			}
+			if got := r.Header.Get("Authorization"); got != "Bearer secret" {
+				t.Errorf("API Authorization = %q, want bearer token", got)
+			}
+			w.WriteHeader(http.StatusPartialContent)
 		case "/download/v0.0.1/boxd-linux-amd64":
 			browserHits.Add(1)
 			if r.Method != http.MethodHead {
 				t.Errorf("method = %q, want HEAD", r.Method)
+			}
+			if got := r.Header.Get("Authorization"); got != "" {
+				t.Errorf("public download request carried Authorization %q", got)
 			}
 			w.WriteHeader(http.StatusOK)
 		default:
@@ -79,8 +88,31 @@ func TestVerifyURLsUsesPublicURLAfterPublishing(t *testing.T) {
 	if err := VerifyURLs(context.Background(), assets, "secret", false); err != nil {
 		t.Fatalf("VerifyURLs returned error: %v", err)
 	}
-	if apiHits.Load() != 0 || browserHits.Load() != 1 {
-		t.Fatalf("requests: api=%d browser=%d, want api=0 browser=1", apiHits.Load(), browserHits.Load())
+	if apiHits.Load() != 1 || browserHits.Load() != 1 {
+		t.Fatalf("requests: api=%d browser=%d, want api=1 browser=1", apiHits.Load(), browserHits.Load())
+	}
+}
+
+func TestVerifyURLsFallsBackToPublicURLWithoutAPIURL(t *testing.T) {
+	var browserHits atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		browserHits.Add(1)
+		if r.Method != http.MethodHead {
+			t.Errorf("method = %q, want HEAD", r.Method)
+		}
+		if got := r.Header.Get("Authorization"); got != "" {
+			t.Errorf("public download request carried Authorization %q", got)
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer server.Close()
+
+	assets := []Asset{{Name: "boxd-linux-amd64", URL: server.URL + "/download/v0.0.1/boxd-linux-amd64"}}
+	if err := VerifyURLs(context.Background(), assets, "secret", false); err != nil {
+		t.Fatalf("VerifyURLs returned error: %v", err)
+	}
+	if browserHits.Load() != 1 {
+		t.Fatalf("browser hits = %d, want 1", browserHits.Load())
 	}
 }
 

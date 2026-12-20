@@ -66,7 +66,6 @@ func ValidateNote(note string) error {
 func VerifyURLs(ctx context.Context, assets []Asset, token string, draft bool) error {
 	client := &http.Client{Timeout: 20 * time.Second}
 	for _, asset := range assets {
-		method, target := http.MethodHead, asset.URL
 		if draft {
 			if asset.APIURL == "" {
 				return fmt.Errorf("draft asset %s has no API URL", asset.Name)
@@ -74,30 +73,54 @@ func VerifyURLs(ctx context.Context, assets []Asset, token string, draft bool) e
 			if token == "" {
 				return fmt.Errorf("verifying draft asset %s requires a GitHub token", asset.Name)
 			}
-			method, target = http.MethodGet, asset.APIURL
-		}
-		request, err := http.NewRequestWithContext(ctx, method, target, nil)
-		if err != nil {
-			return fmt.Errorf("create request for %s: %w", asset.Name, err)
-		}
-		if draft {
-			request.Header.Set("Accept", "application/octet-stream")
-			request.Header.Set("Range", "bytes=0-0")
-		}
-		if token != "" {
-			request.Header.Set("Authorization", "Bearer "+token)
-		}
-		response, err := client.Do(request)
-		if err != nil {
-			return fmt.Errorf("check download URL for %s: %w", asset.Name, err)
-		}
-		_ = response.Body.Close()
-		if response.StatusCode < 200 || response.StatusCode >= 300 {
-			if draft {
-				return fmt.Errorf("draft asset %s returned HTTP %d from the GitHub asset API", asset.Name, response.StatusCode)
+			if err := checkAssetAPI(ctx, client, asset, token); err != nil {
+				return fmt.Errorf("draft %w", err)
 			}
-			return fmt.Errorf("download URL for %s returned HTTP %d", asset.Name, response.StatusCode)
+			continue
 		}
+		if asset.APIURL != "" && token != "" {
+			if err := checkAssetAPI(ctx, client, asset, token); err != nil {
+				return err
+			}
+		}
+		if err := checkPublicURL(ctx, client, asset); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func checkAssetAPI(ctx context.Context, client *http.Client, asset Asset, token string) error {
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, asset.APIURL, nil)
+	if err != nil {
+		return fmt.Errorf("create API request for %s: %w", asset.Name, err)
+	}
+	request.Header.Set("Accept", "application/octet-stream")
+	request.Header.Set("Range", "bytes=0-0")
+	request.Header.Set("Authorization", "Bearer "+token)
+	response, err := client.Do(request)
+	if err != nil {
+		return fmt.Errorf("check asset API for %s: %w", asset.Name, err)
+	}
+	_ = response.Body.Close()
+	if response.StatusCode < 200 || response.StatusCode >= 300 {
+		return fmt.Errorf("asset %s returned HTTP %d from the GitHub asset API", asset.Name, response.StatusCode)
+	}
+	return nil
+}
+
+func checkPublicURL(ctx context.Context, client *http.Client, asset Asset) error {
+	request, err := http.NewRequestWithContext(ctx, http.MethodHead, asset.URL, nil)
+	if err != nil {
+		return fmt.Errorf("create request for %s: %w", asset.Name, err)
+	}
+	response, err := client.Do(request)
+	if err != nil {
+		return fmt.Errorf("check download URL for %s: %w", asset.Name, err)
+	}
+	_ = response.Body.Close()
+	if response.StatusCode < 200 || response.StatusCode >= 300 {
+		return fmt.Errorf("download URL for %s returned HTTP %d", asset.Name, response.StatusCode)
 	}
 	return nil
 }
