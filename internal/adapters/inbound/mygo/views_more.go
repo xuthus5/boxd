@@ -184,7 +184,7 @@ func (c *Controller) routesPage() {
 				{Title: "状态", Width: statusWidth},
 				{Title: "操作", Width: operationWidth, Fixed: true},
 			}
-			rowTable(tableOf(rules, cols), func(row, col int) {
+			c.styleSpaciousTable(rowTable(tableOf(rules, cols), func(row, col int) {
 				rule := rules[row]
 				switch col {
 				case 0:
@@ -241,7 +241,7 @@ func (c *Controller) routesPage() {
 						})
 					})
 				}
-			}).Style(style.Grow(1), style.Height(c.tableHeightForRows(len(rules))))
+			}), len(rules))
 		})
 	})
 }
@@ -307,24 +307,26 @@ func (c *Controller) dnsPage() {
 				return
 			}
 			// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			for _, result := range c.dnsResults {
-				status := duration(result.Latency)
-				tone := p.Success
-				if result.Skipped {
-					status = result.Reason
-					tone = p.TextMuted
-				} else if result.Error != "" {
-					status = oneLine(result.Error)
-					tone = p.Danger
+			ui.Column().Style(style.Width(style.Fill), style.Gap(6)).Children(func() {
+				for _, result := range c.dnsResults {
+					status := duration(result.Latency)
+					tone := p.Success
+					if result.Skipped {
+						status = result.Reason
+						tone = p.TextMuted
+					} else if result.Error != "" {
+						status = oneLine(result.Error)
+						tone = p.Danger
+					}
+					ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(12), style.Padding(9, 12), style.Radius(9), style.Background(p.SurfaceAlt)).Children(func() {
+						ui.Text(dnsSlotLabel(result.Key)).Style(style.FontSize(11.5), style.FontWeight(600), style.Width(110), style.SingleLine(true))
+						// TODO(mygo 1.0): .TextColor(tone) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+						ui.Text(status).Style(style.FontSize(11.5), style.TextColor(tone), style.Grow(1), style.SingleLine(true)).Tooltip(status)
+						// TODO(mygo 1.0): .TextColor(p.TextFaint) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+						ui.Text(shortTime(result.TestedAt)).Style(style.FontSize(10.5), style.TextColor(p.TextFaint), style.SingleLine(true))
+					})
 				}
-				ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(12)).Children(func() {
-					ui.Text(dnsSlotLabel(result.Key)).Style(style.FontSize(11.5), style.FontWeight(600), style.Width(110), style.SingleLine(true))
-					// TODO(mygo 1.0): .TextColor(tone) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-					ui.Text(status).Style(style.FontSize(11.5), style.TextColor(tone), style.Grow(1), style.SingleLine(true)).Tooltip(status)
-					// TODO(mygo 1.0): .TextColor(p.TextFaint) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-					ui.Text(shortTime(result.TestedAt)).Style(style.FontSize(10.5), style.TextColor(p.TextFaint), style.SingleLine(true))
-				})
-			}
+			})
 		})
 	})
 }
@@ -372,7 +374,7 @@ func (c *Controller) dnsRuleTable() {
 	rules := c.snapshot.DNS.Rules
 	orderWidth, nameWidth, matchWidth, actionWidth, targetWidth, statusWidth, operationWidth := float32(72), float32(180), float32(300), float32(82), float32(140), float32(70), tableActionColumnWidth(2)
 	if c.narrow {
-		orderWidth, nameWidth, matchWidth, actionWidth, targetWidth, statusWidth, operationWidth = 56, 140, 180, 70, 90, 54, tableActionColumnWidth(2)
+		orderWidth, nameWidth, matchWidth, actionWidth, targetWidth, statusWidth, operationWidth = 56, 140, 180, 70, 90, 56, tableActionColumnWidth(2)
 	}
 	cols := []ui.TableColumn{
 		{Title: "顺序", Width: orderWidth, Fixed: true},
@@ -380,10 +382,10 @@ func (c *Controller) dnsRuleTable() {
 		{Title: "匹配条件", MinWidth: matchWidth},
 		{Title: "动作", Width: actionWidth},
 		{Title: "目标 / 响应", Width: targetWidth},
-		{Title: "启用", Width: statusWidth},
+		{Title: "启用", Width: statusWidth, Align: style.Center},
 		{Title: "操作", Width: operationWidth, Fixed: true},
 	}
-	rowTable(tableOf(rules, cols), func(row, col int) {
+	c.styleSpaciousTable(rowTable(tableOf(rules, cols), func(row, col int) {
 		rule := rules[row]
 		switch col {
 		case 0:
@@ -435,7 +437,7 @@ func (c *Controller) dnsRuleTable() {
 			// TODO(mygo 1.0): ui.Switch takes a label in 1.0, as Checkbox does: ui.Switch(on, "Label")
 			// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			switchBool(&enabled, "启用 DNS 规则 "+rule.Name, func(bool) {
+			switchBoolCompact(&enabled, "启用 DNS 规则 "+rule.Name, func(bool) {
 				disabled := !enabled
 				c.patchDNSRule(rule.ID, control.DNSRulePatch{Disabled: &disabled})
 			})
@@ -449,7 +451,7 @@ func (c *Controller) dnsRuleTable() {
 				})
 			})
 		}
-	}).Style(style.Grow(1), style.Height(c.tableHeightForRows(len(rules))))
+	}), len(rules))
 }
 
 func dnsRuleActionLabel(action control.DNSRuleAction) string {
@@ -1110,10 +1112,10 @@ func (c *Controller) routeLayerTable() {
 		{Title: "动作", Width: 88},
 		{Title: "目标", Width: 190},
 		{Title: "状态", Width: 80},
-		{Title: "启用", Width: 70, Fixed: true},
+		{Title: "启用", Width: 64, Align: style.Center, Fixed: true},
 		{Title: "操作", Width: 64, Fixed: true},
 	}
-	rowTable(tableOf(layers, cols), func(row, col int) {
+	c.styleSpaciousTable(rowTable(tableOf(layers, cols), func(row, col int) {
 		layer := layers[row]
 		definition, _ := control.RouteLayerDefinitionByID(layer.ID)
 		match := layer.EffectiveMatch(definition)
@@ -1146,7 +1148,7 @@ func (c *Controller) routeLayerTable() {
 			c.smallPill(status, tone, fill)
 		case 5:
 			enabled := layer.Enabled
-			switchBool(&enabled, "启用 "+definition.Name, func(bool) {
+			switchBoolCompact(&enabled, "启用 "+definition.Name, func(bool) {
 				c.patchRouteLayer(layer.ID, control.RouteLayerPatch{Enabled: &enabled})
 			})
 		case 6:
@@ -1154,7 +1156,7 @@ func (c *Controller) routeLayerTable() {
 				c.openEditor(editorRouteLayer, layer.ID)
 			})
 		}
-	}).Style(style.Grow(1), style.Height(c.tableHeightForRows(len(layers))))
+	}), len(layers))
 }
 func routeLayerTargetLabel(routes control.RouteProfile, layer control.RouteLayer, s snapshot) string {
 	switch layer.Action {

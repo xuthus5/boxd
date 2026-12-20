@@ -196,6 +196,29 @@ func (c *Controller) tableHeightForRows(rows int) float32 {
 	return min(c.tableHeight(), max(110, contentHeight))
 }
 
+const (
+	spaciousTableRowHeight = 46
+	spaciousTableRowGap    = 8
+	spaciousTableChrome    = 34
+)
+
+func (c *Controller) spaciousTableHeightForRows(rows int) float32 {
+	contentHeight := float32(max(rows, 1)*spaciousTableRowHeight+max(rows-1, 0)*spaciousTableRowGap) + spaciousTableChrome
+	return min(c.tableHeight(), max(110, contentHeight))
+}
+
+func (c *Controller) styleSpaciousTable(tb *ui.TableElement[rowKey, int], rows int) *ui.TableElement[rowKey, int] {
+	p := c.colors()
+	tb.RowHeight(spaciousTableRowHeight)
+	tb.RoundRows()
+	tb.Rows.RowStyle(s.Of(
+		s.Background(p.SurfaceAlt),
+		s.Hover(s.Background(p.SurfaceHover)),
+	))
+	tb.Rows.Style(s.Gap(spaciousTableRowGap))
+	return tb.Style(s.Height(c.spaciousTableHeightForRows(rows)))
+}
+
 func humanBytes(value int64) string {
 	if value < 1024 {
 		return fmt.Sprintf("%d B", value)

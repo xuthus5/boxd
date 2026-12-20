@@ -211,6 +211,20 @@ func switchBool(value *bool, label string, apply func(bool)) ui.Element {
 	return el
 }
 
+func switchBoolCompact(value *bool, label string, apply func(bool)) ui.Element {
+	sig := ui.NewSignal(*value)
+	el := ui.Switch(sig, "")
+	el.Label(label)
+	el.OnChange(func() {
+		v := sig.Peek()
+		*value = v
+		if apply != nil {
+			apply(v)
+		}
+	})
+	return el
+}
+
 func segmentedInt(value *int, labels []string, apply func(int)) *ui.ChoiceElement {
 	sig := ui.NewSignal(*value)
 	el := ui.Segmented(sig, labels...)

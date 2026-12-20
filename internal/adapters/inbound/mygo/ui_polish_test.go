@@ -167,6 +167,55 @@ func TestWideHeaderAlignsWithPageContent(t *testing.T) {
 	}
 }
 
+func TestRouteAndDNSTablesUseSpacedRowsAndCompactSwitches(t *testing.T) {
+	controller := newViewTestController(ControllerOptions{})
+	controller.snapshot.Routes.Layers = control.DefaultRouteLayers()
+	controller.snapshot.DNS.Rules = append(controller.snapshot.DNS.Rules, control.DNSRule{
+		ID: "dns-rule-2", Name: "Overseas domains", Action: control.DNSRuleActionRoute,
+		Target: control.DNSRouteTargetForeign,
+		Match:  control.DNSRuleMatch{DomainSuffixes: []string{".google.com"}},
+	})
+
+	controller.page = pageRoutes
+	tester := ui.NewTester(controller.View, 1320, 1100)
+	firstLayer, firstOK := tester.Find("私网直连")
+	secondLayer, secondOK := tester.Find("广告与追踪拦截")
+	if !firstOK || !secondOK {
+		t.Fatalf("route layer rows were not rendered; texts=%q", tester.Texts())
+	}
+	if delta := secondLayer.Y - firstLayer.Y; delta < 50 {
+		t.Fatalf("route layer rows are too dense: %.1fpx between rows, want at least 50px", delta)
+	}
+	if _, ok := tester.Find("海外基础代理"); !ok {
+		t.Fatalf("last route layer was clipped or omitted; texts=%q", tester.Texts())
+	}
+	routeSwitch, ok := tester.Find("启用 私网直连")
+	if !ok {
+		t.Fatalf("route layer switch was not rendered; texts=%q", tester.Texts())
+	}
+	if routeSwitch.W > 40 {
+		t.Fatalf("route layer switch is %.1fpx wide, want a compact switch without an inline label", routeSwitch.W)
+	}
+
+	controller.page = pageDNS
+	tester = ui.NewTester(controller.View, 1320, 1100)
+	firstRule, firstOK := tester.Find("Domestic queries")
+	secondRule, secondOK := tester.Find("Overseas domains")
+	if !firstOK || !secondOK {
+		t.Fatalf("DNS rule rows were not rendered; texts=%q", tester.Texts())
+	}
+	if delta := secondRule.Y - firstRule.Y; delta < 50 {
+		t.Fatalf("DNS rule rows are too dense: %.1fpx between rows, want at least 50px", delta)
+	}
+	dnsSwitch, ok := tester.Find("启用 DNS 规则 Domestic queries")
+	if !ok {
+		t.Fatalf("DNS rule switch was not rendered; texts=%q", tester.Texts())
+	}
+	if dnsSwitch.W > 40 {
+		t.Fatalf("DNS rule switch is %.1fpx wide, want a compact switch without an inline label", dnsSwitch.W)
+	}
+}
+
 func countExactText(texts []string, want string) int {
 	count := 0
 	for _, text := range texts {
