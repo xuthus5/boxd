@@ -65,6 +65,7 @@ func (r GitHubRelease) EffectivePublishedAt() string {
 type Asset struct {
 	Name        string `json:"name"`
 	URL         string `json:"downloadUrl"`
+	APIURL      string `json:"-"`
 	Size        int64  `json:"size"`
 	SHA256      string `json:"sha256"`
 	Category    string `json:"category"`

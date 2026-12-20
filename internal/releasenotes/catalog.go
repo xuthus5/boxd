@@ -52,6 +52,7 @@ func BuildCatalog(release GitHubRelease, assetsDir string) ([]Asset, error) {
 		}
 		asset := ClassifyAsset(remote.Name)
 		asset.URL = remote.DownloadURL()
+		asset.APIURL = remote.URL
 		asset.Size = info.Size()
 		asset.SHA256 = digest
 		if asset.URL == "" {

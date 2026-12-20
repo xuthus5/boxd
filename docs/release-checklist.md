@@ -76,8 +76,9 @@ not approved until every required item is complete.
 
 - Create and push the version tag from a reviewed commit.
 - Wait for the release workflow to create the GoReleaser Draft Release.
-- Confirm `scripts/finalize-release.sh` validates every asset and download URL,
-  writes `boxd-manifest.json` and `checksums.txt`, and only then publishes.
+- Confirm `scripts/finalize-release.sh` validates every attached asset through
+  the authenticated asset API while the release is still a draft, writes
+  `boxd-manifest.json` and `checksums.txt`, and only then publishes.
 - Verify GitHub Release assets, checksums, manifest, and GHCR tags.
 - Verify Linux deb/rpm, Windows NSIS/portable ZIP, Linux/macOS/Windows desktop
   binaries, and Linux server tarballs are attached and categorized in the

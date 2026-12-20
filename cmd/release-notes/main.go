@@ -111,7 +111,7 @@ func runRender(args []string) error {
 	published := flags.String("published-at", "", "release timestamp")
 	image := flags.String("container-image", "", "container image without tag")
 	out := flags.String("out", "-", "output Markdown path, or - for stdout")
-	verifyURLs := flags.Bool("verify-urls", false, "verify every asset download URL with an HTTP HEAD request")
+	verifyURLs := flags.Bool("verify-urls", false, "verify every asset is downloadable before publishing")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
@@ -136,7 +136,7 @@ func runRender(args []string) error {
 		if token == "" {
 			token = os.Getenv("GITHUB_TOKEN")
 		}
-		if err := releasenotes.VerifyURLs(ctx, assets, token); err != nil {
+		if err := releasenotes.VerifyURLs(ctx, assets, token, release.EffectiveDraft()); err != nil {
 			return err
 		}
 	}
