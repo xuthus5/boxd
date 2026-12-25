@@ -57,6 +57,8 @@ uses [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) conventions.
 - Subscription synchronization now defaults to the `follow_remote` conflict
   policy when no setting exists. Local-copy retention requires explicitly
   selecting `keep_local` in both the Web and native desktop settings.
+- Embedded sing-box runtime updated to `v1.14.11`.
+- Go module dependencies refreshed to their latest compatible releases.
 
 ### Fixed
 

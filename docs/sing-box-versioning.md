@@ -3,7 +3,7 @@
 ## 当前基线
 
 - 模块：`github.com/sagernet/sing-box`
-- 锁定版本：`v1.14.4`
+- 锁定版本：`v1.14.11`
 - 兼容线：`v1.14.x`
 - 配套模块：以 `go.mod` 中 Go Modules 解析结果为准，例如 `github.com/sagernet/sing`。
 
@@ -12,7 +12,7 @@
 1. `go.mod` 是精确版本的事实来源。生产构建不使用 `@latest`，也不依赖浮动分支。
 2. Go Modules 本身按精确版本构建。即使同一条 minor 线出现新补丁，只有显式执行 `go get` 才会升级。
 3. Driver 在 `Factory.Open` 前执行兼容性检查，从二进制 build info 读取实际 sing-box 模块版本。
-4. 只接受 `v1.14.x`。`v1.14.5`、`v1.14.10` 这类补丁版本自动通过；`v1.15.x`、`v2.x` 默认拒绝。
+4. 只接受 `v1.14.x`。`v1.14.10`、`v1.14.11` 这类补丁版本自动通过；`v1.15.x`、`v2.x` 默认拒绝。
 5. 如果 sing-box 通过 `-X github.com/sagernet/sing-box/constant.Version=...` 注入版本，Driver 会优先使用注入值并执行同样校验。
 6. 无法从 build info 确定版本时失败关闭，返回 `kernel_engine_incompatible`，避免静默运行未知内核。
 
@@ -23,7 +23,7 @@
 补丁升级不要求修改 Go 代码，按以下顺序执行：
 
 ```bash
-go get github.com/sagernet/sing-box@v1.14.5
+go get github.com/sagernet/sing-box@v1.14.11
 go mod tidy
 go list -m -f '{{.Path}} {{.Version}}' github.com/sagernet/sing-box
 make engine-version

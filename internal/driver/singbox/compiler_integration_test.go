@@ -71,6 +71,6 @@ func TestGeneratedManagedConfigParsesWithSingBox(t *testing.T) {
 		t.Fatalf("Compile() error = %v", err)
 	}
 	if _, err := parseOptions(context.Background(), document, t.TempDir()); err != nil {
-		t.Fatalf("generated config does not parse with sing-box v1.14.4: %v\n%s", err, document.Body)
+		t.Fatalf("generated config does not parse with sing-box %s: %v\n%s", SupportedSeries, err, document.Body)
 	}
 }

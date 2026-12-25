@@ -8,7 +8,7 @@
 | Architectures | `amd64`, `arm64` |
 | Deployment | Binary, systemd, Docker/OCI |
 | Go build tag set | `with_utls,with_quic` |
-| Engine | sing-box `v1.14.x`, locked module `v1.14.4` |
+| Engine | sing-box `v1.14.x`, locked module `v1.14.11` |
 | Storage | Embedded SQLite with WAL |
 
 ## Native desktop

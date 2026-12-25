@@ -1610,7 +1610,7 @@ components:
       required: [kind, version, items]
       properties:
         kind: { type: string, example: sing-box }
-        version: { type: string, example: 1.14.4 }
+        version: { type: string, example: 1.14.11 }
         items: { $ref: '#/components/schemas/JsonObject' }
     KernelStatus:
       type: object
