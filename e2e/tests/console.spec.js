@@ -33,6 +33,50 @@ test('all console views render without page errors or overflow', async ({ page }
   expect(pageErrors).toEqual([]);
 });
 
+test('strategy group editor keeps its actions visible in a short viewport', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 1280, height: 480 });
+  await page.goto('/#egress');
+  await expect(page.locator('.app-shell')).toBeVisible();
+  await page.locator('[data-action="egress-tab"][data-tab="groups"]').click();
+  await page.locator('[data-action="edit-group"]').first().click();
+
+  const dialog = page.getByRole('dialog', { name: '编辑策略组' });
+  await expect(dialog).toBeVisible();
+  const layout = await dialog.evaluate((element) => {
+    const modalRect = element.getBoundingClientRect();
+    const body = element.querySelector('.modal-body');
+    const bodyStyle = getComputedStyle(body);
+    const footer = element.querySelector('.modal-footer');
+    const footerTop = footer.getBoundingClientRect().top;
+    const footerBottom = footer.getBoundingClientRect().bottom;
+    body.scrollTop = body.scrollHeight;
+    return {
+      viewportHeight: window.innerHeight,
+      modalTop: modalRect.top,
+      modalBottom: modalRect.bottom,
+      modalClientHeight: element.clientHeight,
+      modalScrollHeight: element.scrollHeight,
+      bodyOverflowY: bodyStyle.overflowY,
+      bodyClientHeight: body.clientHeight,
+      bodyScrollHeight: body.scrollHeight,
+      bodyScrollTop: body.scrollTop,
+      footerTop,
+      footerBottom,
+      footerTopAfterScroll: footer.getBoundingClientRect().top,
+    };
+  });
+
+  expect(layout.modalTop).toBeGreaterThanOrEqual(20);
+  expect(layout.modalBottom).toBeLessThanOrEqual(layout.viewportHeight - 20);
+  expect(layout.modalScrollHeight).toBeLessThanOrEqual(layout.modalClientHeight + 1);
+  expect(layout.footerBottom).toBeLessThanOrEqual(layout.modalBottom + 1);
+  expect(layout.bodyOverflowY).toBe('auto');
+  expect(layout.bodyScrollHeight).toBeGreaterThan(layout.bodyClientHeight);
+  expect(layout.bodyScrollTop).toBeGreaterThan(0);
+  expect(layout.footerTopAfterScroll).toBeCloseTo(layout.footerTop, 1);
+});
+
 test('theme choice applies and survives reload', async ({ page }) => {
   await page.goto('/#overview');
   await expect(page.locator('.app-shell')).toBeVisible();
