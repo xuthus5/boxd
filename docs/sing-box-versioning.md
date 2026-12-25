@@ -35,6 +35,10 @@ make build
 
 提交 `go.mod`、`go.sum` 和必要的适配代码。不要单独修改 `go.sum`，也不要手工编辑间接依赖版本。
 
+不要对完整模块图执行无约束的 `go get -u`：SagerNet 的 fork 版本必须与所选
+sing-box 的 `go.mod` 对齐，否则可能引入仅在某一个操作系统上暴露的 API
+不兼容。调整传递依赖后，至少验证 Linux、macOS 和 Windows 交叉构建。
+
 建议同时检查：
 
 ```bash

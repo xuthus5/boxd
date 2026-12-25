@@ -6,7 +6,7 @@ require (
 	github.com/egoist/mygo v1.0.0-beta.16
 	github.com/gofrs/flock v0.13.2
 	github.com/gofrs/uuid/v5 v5.5.1
-	github.com/sagernet/sing v0.9.7-0.20261221041315-4600cb2a55be
+	github.com/sagernet/sing v0.9.7-0.20261215065025-7151e5119da6
 	github.com/sagernet/sing-box v1.14.11
 	github.com/tc-hib/winres v0.3.1
 	golang.org/x/mod v0.44.0
@@ -143,7 +143,7 @@ require (
 	github.com/sagernet/sing-shadowsocks v0.2.9-0.20261222105445-c2a6315dad87 // indirect
 	github.com/sagernet/sing-shadowsocks2 v0.2.2-0.20261222105445-5a07ac6276e6 // indirect
 	github.com/sagernet/sing-shadowtls v0.2.2-0.20261130041900-48a23e99c5db // indirect
-	github.com/sagernet/sing-snell v0.0.0-20261222102955-6be4ed9421fb // indirect
+	github.com/sagernet/sing-snell v0.0.0-20261130040758-408285b2f496 // indirect
 	github.com/sagernet/sing-tun v0.9.7-0.20261215065133-72d5a0b1f096 // indirect
 	github.com/sagernet/sing-usbip v0.0.0-20261224151353-15aa21b7d738 // indirect
 	github.com/sagernet/sing-vmess v0.2.9-0.20261222105445-389585b06e6f // indirect
