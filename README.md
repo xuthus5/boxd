@@ -13,6 +13,7 @@
   <a href="https://github.com/xuthus5/boxd/releases"><img src="https://img.shields.io/github/v/release/xuthus5/boxd?display_name=tag" alt="Release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/xuthus5/boxd" alt="Apache-2.0"></a>
   <a href="https://github.com/xuthus5/boxd/pkgs/container/boxd"><img src="https://img.shields.io/badge/container-ghcr.io%2Fxuthus5%2Fboxd-2496ed" alt="GHCR"></a>
+  <a href="https://awesomemygo.dev/apps/boxd"><img src="https://awesomemygo.dev/badge.svg" alt="Listed on Awesome MyGo"></a>
 </p>
 
 <p align="center">
