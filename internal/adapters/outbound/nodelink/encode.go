@@ -108,6 +108,49 @@ func encodeURLNode(node control.Node, scheme string) (string, error) {
 				query.Set("obfs-password", obfsPassword)
 			}
 		}
+	case "hysteria":
+		auth := optionString(node.Options, "auth_str", "password")
+		if auth == "" {
+			return "", linkError("nodes.encode_link", "hysteria authentication is required")
+		}
+		query.Set("protocol", "udp")
+		query.Set("auth", auth)
+		if upMbps := optionInt(node.Options, "up_mbps"); upMbps > 0 {
+			query.Set("upmbps", strconv.Itoa(upMbps))
+		}
+		if downMbps := optionInt(node.Options, "down_mbps"); downMbps > 0 {
+			query.Set("downmbps", strconv.Itoa(downMbps))
+		}
+		if obfs := optionString(node.Options, "obfs"); obfs != "" {
+			query.Set("obfs", "xplus")
+			query.Set("obfsParam", obfs)
+		}
+	case "tuic":
+		uuid := optionString(node.Options, "uuid")
+		password := optionString(node.Options, "password")
+		if uuid == "" || password == "" {
+			return "", linkError("nodes.encode_link", "tuic UUID and password are required")
+		}
+		parsed.User = url.UserPassword(uuid, password)
+		for _, option := range []string{"congestion_control", "udp_relay_mode", "heartbeat"} {
+			if value := optionString(node.Options, option); value != "" {
+				query.Set(option, value)
+			}
+		}
+		for _, option := range []string{"udp_over_stream", "zero_rtt_handshake"} {
+			if optionBool(node.Options, option) {
+				query.Set(option, "1")
+			}
+		}
+		if networks := optionStringSlice(node.Options, "network"); len(networks) > 0 {
+			query.Set("network", strings.Join(networks, ","))
+		}
+	case "anytls":
+		password := optionString(node.Options, "password")
+		if password == "" {
+			return "", linkError("nodes.encode_link", "anytls password is required")
+		}
+		parsed.User = url.User(password)
 	case "socks5", "http", "https":
 		username := optionString(node.Options, "username")
 		password, _ := node.Options["password"].(string)
@@ -122,7 +165,15 @@ func encodeURLNode(node control.Node, scheme string) (string, error) {
 			parsed.Scheme = "https"
 		}
 	}
-	encodeTLS(query, tlsOptions, scheme == "trojan" || scheme == "hysteria2")
+	if scheme == "hysteria" {
+		encodeTLS(query, tlsOptions, true)
+		if serverName := query.Get("sni"); serverName != "" {
+			query.Del("sni")
+			query.Set("peer", serverName)
+		}
+	} else {
+		encodeTLS(query, tlsOptions, scheme == "trojan" || scheme == "hysteria2" || scheme == "tuic" || scheme == "anytls")
+	}
 	encodeTransport(query, transport)
 	if encoded := query.Encode(); encoded != "" {
 		parsed.RawQuery = encoded
@@ -166,6 +217,9 @@ func encodeTLS(query url.Values, tlsOptions map[string]any, enabledByDefault boo
 		if fingerprint := optionString(utls, "fingerprint"); fingerprint != "" {
 			query.Set("fp", fingerprint)
 		}
+	}
+	if optionBool(tlsOptions, "disable_sni") {
+		query.Set("disable_sni", "1")
 	}
 }
 

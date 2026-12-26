@@ -755,8 +755,8 @@ func (c *Controller) routeLayerEditorFields() {
 	ui.Text("留空的字段表示不限制；规则集会按需自动安装并启用。").Style(style.FontSize(10), style.TextColor(p.TextMuted))
 }
 func protocolSelector(value *string) {
-	labels := []string{"Shadowsocks", "VMess", "VLESS", "Trojan", "Hysteria2", "TUIC", "WireGuard"}
-	values := []string{"shadowsocks", "vmess", "vless", "trojan", "hysteria2", "tuic", "wireguard"}
+	labels := []string{"Shadowsocks", "VMess", "VLESS", "Trojan", "Hysteria", "Hysteria2", "TUIC", "AnyTLS", "WireGuard"}
+	values := []string{"shadowsocks", "vmess", "vless", "trojan", "hysteria", "hysteria2", "tuic", "anytls", "wireguard"}
 	current := protocolLabel(*value)
 	selectString(&current, current, labels, "协议", func(string) {
 		*value = optionValueByLabel(labels, values, current)

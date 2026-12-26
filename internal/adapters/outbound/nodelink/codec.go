@@ -42,6 +42,12 @@ func (c *Codec) Decode(ctx context.Context, link string) (control.Node, error) {
 		return decodeURLNode(scheme, link)
 	case "hysteria2", "hy2":
 		return decodeURLNode(scheme, link)
+	case "hysteria":
+		return decodeURLNode(scheme, link)
+	case "tuic":
+		return decodeURLNode(scheme, link)
+	case "anytls":
+		return decodeURLNode(scheme, link)
 	case "socks", "socks5":
 		return decodeURLNode(scheme, link)
 	case "http", "https":
@@ -69,6 +75,12 @@ func (c *Codec) Encode(ctx context.Context, node control.Node) (string, error) {
 		return encodeURLNode(node, "trojan")
 	case "hysteria2", "hy2":
 		return encodeURLNode(node, "hysteria2")
+	case "hysteria":
+		return encodeURLNode(node, "hysteria")
+	case "tuic":
+		return encodeURLNode(node, "tuic")
+	case "anytls":
+		return encodeURLNode(node, "anytls")
 	case "socks", "socks5":
 		return encodeURLNode(node, "socks5")
 	case "http":

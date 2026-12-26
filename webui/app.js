@@ -2397,8 +2397,11 @@ const NODE_LINK_PROTOCOLS = {
   vmess: 'vmess',
   vless: 'vless',
   trojan: 'trojan',
+  hysteria: 'hysteria',
   hysteria2: 'hysteria2',
   hy2: 'hysteria2',
+  tuic: 'tuic',
+  anytls: 'anytls',
   socks: 'socks',
   socks5: 'socks',
   http: 'http',
@@ -2410,7 +2413,10 @@ const NODE_DEFAULT_PORTS = {
   vmess: 443,
   vless: 443,
   trojan: 443,
+  hysteria: 443,
   hysteria2: 443,
+  tuic: 443,
+  anytls: 443,
   socks: 1080,
   http: 8080,
 };
@@ -2420,7 +2426,10 @@ const NODE_PROTOCOL_LABELS = {
   vmess: 'VMess',
   vless: 'VLESS',
   trojan: 'Trojan',
+  hysteria: 'Hysteria',
   hysteria2: 'HY2',
+  tuic: 'TUIC',
+  anytls: 'AnyTLS',
   socks: 'SOCKS',
   http: 'HTTP',
 };
@@ -2603,7 +2612,7 @@ function openNodeImportModal() {
     body: `
       <div class="modal-callout" style="margin-bottom:13px">${icon('sparkles')}<span>链接会提交到控制面解析并原子写入。单个节点也使用同一导入通道。</span></div>
       <div class="form-grid">
-        <label class="field full"><span>节点分享链接</span><textarea class="textarea" id="node-import-links" rows="5" spellcheck="false" aria-label="节点分享链接"></textarea><small class="field-hint">支持 SS / VMess / VLESS / Trojan / Hysteria2 / SOCKS / HTTP，每行一个链接。</small></label>
+        <label class="field full"><span>节点分享链接</span><textarea class="textarea" id="node-import-links" rows="5" spellcheck="false" aria-label="节点分享链接"></textarea><small class="field-hint">支持 SS / VMess / VLESS / Trojan / Hysteria / Hysteria2 / TUIC / AnyTLS / SOCKS / HTTP，每行一个链接。</small></label>
         <label class="field full"><span>导入后加入策略组</span><select class="select" id="node-import-group"><option value="">暂不加入</option>${state.groups.map((group) => `<option value="${escapeHtml(group.id)}">${escapeHtml(group.name)} · ${escapeHtml(group.description)}</option>`).join('')}</select></label>
       </div>
       <div class="node-import-preview" id="node-import-preview">${renderNodeImportPreview('')}</div>
@@ -2620,7 +2629,7 @@ async function openNodeEditor(id) {
     if (error.status !== 401) showToast('无法加载节点', error.hint || error.message, 'alert');
     return;
   }
-  const protocols = [...new Set(['shadowsocks', 'vmess', 'vless', 'trojan', 'hysteria2', 'socks', 'http', node.protocol].filter(Boolean))];
+  const protocols = [...new Set(['shadowsocks', 'vmess', 'vless', 'trojan', 'hysteria', 'hysteria2', 'tuic', 'anytls', 'socks', 'http', node.protocol].filter(Boolean))];
   const optionsText = JSON.stringify(node.options || {}, null, 2);
   openModal({
     title: `编辑 ${node.name}`,

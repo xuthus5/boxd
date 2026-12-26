@@ -33,6 +33,45 @@ func TestGeneratedManagedConfigParsesWithSingBox(t *testing.T) {
 				"password": "secret",
 			},
 		},
+		{
+			ID:       "anytls-01",
+			Name:     "AnyTLS",
+			Protocol: "anytls",
+			Server:   "anytls.example.com",
+			Port:     443,
+			Options: map[string]any{
+				"password": "secret",
+				"tls":      map[string]any{"enabled": true, "server_name": "anytls.example.com"},
+			},
+		},
+		{
+			ID:       "tuic-01",
+			Name:     "TUIC",
+			Protocol: "tuic",
+			Server:   "tuic.example.com",
+			Port:     443,
+			Options: map[string]any{
+				"uuid":               "9b1c4d6e-0000-0000-0000-000000000003",
+				"password":           "secret",
+				"congestion_control": "bbr",
+				"udp_relay_mode":     "native",
+				"tls":                map[string]any{"enabled": true, "server_name": "tuic.example.com", "alpn": []string{"h3"}},
+			},
+		},
+		{
+			ID:       "hysteria-01",
+			Name:     "Hysteria",
+			Protocol: "hysteria",
+			Server:   "hysteria.example.com",
+			Port:     443,
+			Options: map[string]any{
+				"auth_str":  "secret",
+				"up_mbps":   20,
+				"down_mbps": 100,
+				"obfs":      "obfs",
+				"tls":       map[string]any{"enabled": true, "server_name": "hysteria.example.com", "alpn": []string{"hysteria"}},
+			},
+		},
 	}
 	state.Groups = []control.Group{{
 		ID:      "smart",

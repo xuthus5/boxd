@@ -333,8 +333,12 @@ func protocolLabel(protocol string) string {
 		return "Trojan"
 	case "hysteria2", "hy2":
 		return "Hysteria2"
+	case "hysteria":
+		return "Hysteria"
 	case "tuic":
 		return "TUIC"
+	case "anytls":
+		return "AnyTLS"
 	case "wireguard":
 		return "WireGuard"
 	default:

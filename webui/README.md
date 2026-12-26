@@ -14,7 +14,7 @@
 - 不包含控制面以上的真实应用接入，也不包含备份/恢复能力。
 - 不提供 Web 终端或任意命令执行入口；运行态仅通过只读观测与流式日志查看。
 - 日志页合并展示控制面应用与 sing-box 内核日志，支持来源、级别、关键词筛选以及暂停、清空和自动滚动。
-- 节点支持订阅同步与分享链接导入；导入弹窗可解析 SS、VMess、VLESS、Trojan、Hysteria2、SOCKS 和 HTTP 链接。
+- 节点支持订阅同步与分享链接导入；导入弹窗可解析 SS、VMess、VLESS、Trojan、Hysteria、Hysteria2、TUIC、AnyTLS、SOCKS 和 HTTP 链接。
 
 ## 本地运行
 

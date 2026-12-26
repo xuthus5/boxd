@@ -50,6 +50,75 @@ func decodeURLNode(scheme, link string) (control.Node, error) {
 			}
 			node.Options["obfs"] = obfsOptions
 		}
+	case "anytls":
+		node.Protocol = "anytls"
+		if secret := firstQuery(query, "password"); secret != "" {
+			password = secret
+		}
+		if password == "" {
+			return control.Node{}, linkError("nodes.decode_link", "anytls password is required")
+		}
+		node.Options["password"] = password
+	case "tuic":
+		node.Protocol = "tuic"
+		uuid := parsed.User.Username()
+		if value := firstQuery(query, "uuid"); value != "" {
+			uuid = value
+		}
+		if value := firstQuery(query, "password"); value != "" {
+			password = value
+		}
+		if uuid == "" || password == "" {
+			return control.Node{}, linkError("nodes.decode_link", "tuic UUID and password are required")
+		}
+		node.Options["uuid"] = uuid
+		node.Options["password"] = password
+		copyQueryString(node.Options, query, "congestion_control", "congestion_control", "congestion-control", "cc")
+		copyQueryString(node.Options, query, "udp_relay_mode", "udp_relay_mode", "udp-relay-mode")
+		copyQueryString(node.Options, query, "heartbeat", "heartbeat")
+		copyQueryBool(node.Options, query, "udp_over_stream", "udp_over_stream", "udp-over-stream")
+		copyQueryBool(node.Options, query, "zero_rtt_handshake", "zero_rtt_handshake", "zero-rtt-handshake", "reduce_rtt", "reduce-rtt")
+		if network := firstQuery(query, "network"); network != "" {
+			node.Options["network"] = splitCommaValues(network)
+		}
+	case "hysteria":
+		node.Protocol = "hysteria"
+		auth := firstQuery(query, "auth", "auth_str", "auth-str", "password")
+		if auth == "" {
+			auth = password
+		}
+		if auth == "" {
+			return control.Node{}, linkError("nodes.decode_link", "hysteria authentication is required")
+		}
+		node.Options["auth_str"] = auth
+		if protocol := strings.ToLower(firstQuery(query, "protocol")); protocol != "" && protocol != "udp" {
+			return control.Node{}, linkError("nodes.decode_link", "hysteria protocol "+protocol+" is not supported by sing-box")
+		}
+		for option, keys := range map[string][]string{
+			"up_mbps":   {"upmbps", "up_mbps", "up-mbps"},
+			"down_mbps": {"downmbps", "down_mbps", "down-mbps"},
+		} {
+			value, err := queryPositiveInt(query, keys...)
+			if err != nil {
+				return control.Node{}, linkError("nodes.decode_link", "hysteria "+option+" is invalid")
+			}
+			if value != 0 {
+				node.Options[option] = value
+			}
+		}
+		if obfs := firstQuery(query, "obfs"); obfs != "" {
+			obfsPassword := firstQuery(query, "obfsParam", "obfs-param", "obfs_password", "obfs-password")
+			if strings.EqualFold(obfs, "xplus") {
+				if obfsPassword == "" {
+					return control.Node{}, linkError("nodes.decode_link", "hysteria xplus obfs password is required")
+				}
+				node.Options["obfs"] = obfsPassword
+			} else if obfsPassword != "" {
+				node.Options["obfs"] = obfsPassword
+			} else {
+				node.Options["obfs"] = obfs
+			}
+		}
 	case "socks", "socks5":
 		node.Protocol = "socks"
 		setBasicAuth(node.Options, parsed)
@@ -60,15 +129,26 @@ func decodeURLNode(scheme, link string) (control.Node, error) {
 			node.Options["tls"] = map[string]any{"enabled": true}
 		}
 	}
-	if tlsOptions := decodeTLS(query, scheme == "trojan" || scheme == "hysteria2" || scheme == "hy2" || scheme == "https"); tlsOptions != nil {
+	requiredTLS := scheme == "trojan" || scheme == "hysteria" || scheme == "hysteria2" || scheme == "hy2" ||
+		scheme == "tuic" || scheme == "anytls" || scheme == "https"
+	tlsOptions := decodeTLS(query, requiredTLS)
+	if requiredTLS && tlsOptions == nil {
+		tlsOptions = map[string]any{"enabled": true}
+	}
+	if tlsOptions != nil {
+		if requiredTLS {
+			tlsOptions["enabled"] = true
+		}
 		node.Options["tls"] = tlsOptions
 	}
-	transport, err := decodeTransport(query)
-	if err != nil {
-		return control.Node{}, err
-	}
-	if transport != nil {
-		node.Options["transport"] = transport
+	if scheme != "tuic" {
+		transport, err := decodeTransport(query)
+		if err != nil {
+			return control.Node{}, err
+		}
+		if transport != nil {
+			node.Options["transport"] = transport
+		}
 	}
 	if len(node.Options) == 0 {
 		node.Options = nil
@@ -261,6 +341,9 @@ func decodeTLS(query url.Values, enabledByDefault bool) map[string]any {
 	if fingerprint := firstQuery(query, "fp", "fingerprint"); fingerprint != "" {
 		tlsOptions["utls"] = map[string]any{"enabled": true, "fingerprint": fingerprint}
 	}
+	if parseBool(firstQuery(query, "disable_sni", "disable-sni")) {
+		tlsOptions["disable_sni"] = true
+	}
 	if security == "reality" || firstQuery(query, "pbk", "public_key") != "" {
 		reality := map[string]any{"enabled": true}
 		if publicKey := firstQuery(query, "pbk", "public_key"); publicKey != "" {
@@ -398,6 +481,40 @@ func parseBool(value string) bool {
 	default:
 		return false
 	}
+}
+
+func copyQueryString(options map[string]any, query url.Values, option string, keys ...string) {
+	if value := firstQuery(query, keys...); value != "" {
+		options[option] = value
+	}
+}
+
+func copyQueryBool(options map[string]any, query url.Values, option string, keys ...string) {
+	if parseBool(firstQuery(query, keys...)) {
+		options[option] = true
+	}
+}
+
+func splitCommaValues(value string) []string {
+	result := make([]string, 0, 2)
+	for _, item := range strings.Split(value, ",") {
+		if item = strings.TrimSpace(item); item != "" {
+			result = append(result, item)
+		}
+	}
+	return result
+}
+
+func queryPositiveInt(query url.Values, keys ...string) (int, error) {
+	value := firstQuery(query, keys...)
+	if value == "" {
+		return 0, nil
+	}
+	parsed, err := strconv.Atoi(value)
+	if err != nil || parsed <= 0 {
+		return 0, fmt.Errorf("query value %q must be a positive integer", value)
+	}
+	return parsed, nil
 }
 
 func stringField(fields map[string]any, keys ...string) string {

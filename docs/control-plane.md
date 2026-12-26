@@ -168,7 +168,7 @@ MyGo 桌面宿主在进程内通过 `bootstrap` 构造 `control.Application`，�
 ### 节点分享链接
 
 - `NodeCodec` 端口把分享链接与引擎无关的 `control.Node` 互转，适配器位于 `internal/adapters/outbound/nodelink`。
-- 支持 Shadowsocks、VMess、VLESS、Trojan、Hysteria2、SOCKS5 和 HTTP 链接。
+- 支持 Shadowsocks、VMess、VLESS、Trojan、Hysteria、Hysteria2、TUIC、AnyTLS、SOCKS5 和 HTTP 链接。
 - 导入链接与对象导入复用同一套 ID 稳定化、领域校验和原子落库流程。
 
 ### 订阅调度
