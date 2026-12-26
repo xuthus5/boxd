@@ -25,6 +25,7 @@ type ActivityService struct {
 	sequence    uint64
 	subscribers map[uint64]chan control.ActivityLogEntry
 	nextID      uint64
+	minLevel    int
 	now         func() time.Time
 }
 
@@ -39,8 +40,18 @@ func NewActivityService(capacity int) *ActivityService {
 		entries:     make([]control.ActivityLogEntry, capacity),
 		capacity:    capacity,
 		subscribers: make(map[uint64]chan control.ActivityLogEntry),
+		minLevel:    control.RuntimeLogLevelRank(control.DefaultRuntimeLogLevel),
 		now:         time.Now,
 	}
+}
+
+func (s *ActivityService) SetMinLevel(level string) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	s.minLevel = control.RuntimeLogLevelRank(control.NormalizeRuntimeLogLevel(level))
+	s.mu.Unlock()
 }
 
 // Recent returns up to limit entries in chronological order.
@@ -93,9 +104,13 @@ func (s *ActivityService) Subscribe(ctx context.Context) (<-chan control.Activit
 func (s *ActivityService) Record(_ context.Context, entry control.ActivityLogEntry) control.ActivityLogEntry {
 	level := entry.Level
 	if level == "" {
-		level = "info"
+		level = control.RuntimeLogLevelInfo
 	}
 	s.mu.Lock()
+	if control.RuntimeLogLevelRank(level) < s.minLevel {
+		s.mu.Unlock()
+		return control.ActivityLogEntry{}
+	}
 	s.sequence++
 	entry = control.ActivityLogEntry{
 		ID:      s.sequence,

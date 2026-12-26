@@ -125,11 +125,29 @@ func tableColumns(columns []ui.TableColumn) []ui.TableColumn {
 }
 
 func rowTable[T any](t *rowTableSource[T], fn func(int, int)) *ui.TableElement[rowKey, int] {
+	return rowTableWithBackground(t, nil, fn)
+}
+
+func stripedRowTable[T any](t *rowTableSource[T], background func(int) style.Color, fn func(int, int)) *ui.TableElement[rowKey, int] {
+	return rowTableWithBackground(t, background, fn)
+}
+
+func rowTableWithBackground[T any](t *rowTableSource[T], background func(int) style.Color, fn func(int, int)) *ui.TableElement[rowKey, int] {
 	keys := make([]rowKey, len(t.items))
 	for i := range keys {
 		keys[i] = rowKey{index: i, tag: uint64(i + 1)}
 	}
 	return ui.Table(keys, func(k rowKey) int { return k.index }, t.columns, func(k rowKey, col int) {
+		if background != nil {
+			ui.Box().Style(
+				style.Position(style.Absolute),
+				style.Left(0),
+				style.Right(0),
+				style.Top(0),
+				style.Bottom(0),
+				style.Background(background(k.index)),
+			).IgnoreInput(true)
+		}
 		fn(k.index, col)
 	})
 }

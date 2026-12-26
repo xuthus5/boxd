@@ -91,6 +91,35 @@ func TestCompilerRendersStableManagedConfig(t *testing.T) {
 	}
 }
 
+func TestCompilerUsesRuntimeLogLevelFromContext(t *testing.T) {
+	state := control.DefaultDesiredState()
+	for _, test := range []struct {
+		name  string
+		ctx   context.Context
+		level string
+	}{
+		{name: "default", ctx: context.Background(), level: control.RuntimeLogLevelInfo},
+		{name: "debug", ctx: control.WithRuntimeLogLevel(context.Background(), control.RuntimeLogLevelDebug), level: control.RuntimeLogLevelDebug},
+		{name: "warning", ctx: control.WithRuntimeLogLevel(context.Background(), "WARNING"), level: control.RuntimeLogLevelWarn},
+		{name: "invalid", ctx: control.WithRuntimeLogLevel(context.Background(), "verbose"), level: control.RuntimeLogLevelInfo},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			document, err := singboxconfig.New().Compile(test.ctx, state)
+			if err != nil {
+				t.Fatalf("Compile() error = %v", err)
+			}
+			var compiled map[string]any
+			if err := json.Unmarshal(document.Body, &compiled); err != nil {
+				t.Fatalf("generated config is not JSON: %v", err)
+			}
+			got := compiled["log"].(map[string]any)["level"]
+			if got != test.level {
+				t.Fatalf("log.level = %v, want %q", got, test.level)
+			}
+		})
+	}
+}
+
 func TestCompilerEmitsEnabledPolicyLayersInOrder(t *testing.T) {
 	state := control.DefaultDesiredState()
 	for index := range state.Routes.Layers {

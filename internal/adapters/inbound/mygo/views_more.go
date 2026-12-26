@@ -38,7 +38,7 @@ func (c *Controller) egressPage() {
 					{Title: "测速间隔", Width: 92, Align: style.End},
 					{Title: "操作", Width: tableActionColumnWidth(2), Fixed: true},
 				}
-				rowTable(tableOf(groups, cols), func(row, col int) {
+				stripedRowTable(tableOf(groups, cols), c.stripedRowBackground, func(row, col int) {
 					group := groups[row]
 					switch col {
 					case 0:
@@ -98,7 +98,7 @@ func (c *Controller) egressPage() {
 					{Title: "跳点", Width: 64, Align: style.End},
 					{Title: "操作", Width: tableActionColumnWidth(2), Fixed: true},
 				}
-				rowTable(tableOf(chains, cols), func(row, col int) {
+				stripedRowTable(tableOf(chains, cols), c.stripedRowBackground, func(row, col int) {
 					chain := chains[row]
 					switch col {
 					case 0:
@@ -577,7 +577,7 @@ func (c *Controller) ruleSetTable(key string, ruleSets []control.RuleSet, allowD
 		{Title: "状态", Width: statusWidth},
 		{Title: "操作", Width: actionWidth, Fixed: true},
 	}
-	rowTable(tableOf(ruleSets, cols), func(row, col int) {
+	stripedRowTable(tableOf(ruleSets, cols), c.stripedRowBackground, func(row, col int) {
 		item := ruleSets[row]
 		switch col {
 		case 0:
@@ -628,7 +628,9 @@ func (c *Controller) ruleSetTable(key string, ruleSets []control.RuleSet, allowD
 func (c *Controller) logsPage() {
 	p := c.colors()
 	ui.Column().Style(style.Grow(1), style.Width(style.Fill), style.MinWidth(0), style.Padding(28), style.Gap(12)).Children(func() {
-		logs := c.snapshot.mergedLogs(c.logFilter == 1, c.logFilter == 2)
+		sourceLogs := c.snapshot.mergedLogs(c.logFilter == 1, c.logFilter == 2)
+		sourceCount := len(sourceLogs)
+		logs := filterMergedLogs(sourceLogs, c.logLevel, c.logQuery)
 		for i, j := 0, len(logs)-1; i < j; i, j = i+1, j-1 {
 			logs[i], logs[j] = logs[j], logs[i]
 		}
@@ -640,11 +642,44 @@ func (c *Controller) logsPage() {
 			// TODO(mygo 1.0): .BorderColor(p.BorderSoft) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Row().Style(style.Width(style.Fill), style.Height(40), style.Padding(0, 14), style.Background(p.SurfaceAlt), style.BorderColor(p.BorderSoft), style.Align(style.Center), style.Gap(10), style.BorderWidth(0, 0, 1, 0)).Children(func() {
 				// TODO(mygo 1.0): .TextColor(p.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-				ui.Textf("%d 条记录 · 点击任意行复制", len(logs)).Style(style.FontSize(10.5), style.TextColor(p.TextMuted), style.Grow(1), style.SingleLine(true))
+				summary := fmt.Sprintf("%d 条记录 · 点击任意行复制", len(logs))
+				if len(logs) != sourceCount {
+					summary = fmt.Sprintf("显示 %d / %d 条记录 · 点击任意行复制", len(logs), sourceCount)
+				}
+				ui.Text(summary).Style(style.FontSize(10.5), style.TextColor(p.TextMuted), style.Grow(1), style.SingleLine(true))
 				c.smallPill([]string{"全部日志", "应用日志", "内核日志"}[c.logFilter], p.TextMuted, p.Surface)
 			})
+			levelLabels, levelValues := logLevelFilterOptions()
+			currentLevel := logLevelFilterLabel(c.logLevel)
+			ui.Row().Style(style.Width(style.Fill), style.Padding(10, 14), style.Background(p.Surface), style.BorderColor(p.BorderSoft), style.BorderWidth(0, 0, 1, 0), style.Align(style.End), style.Gap(10)).Children(func() {
+				ui.Column().Style(style.Width(150), style.Gap(5)).Children(func() {
+					ui.Text("日志级别").Style(style.FontSize(10.5), style.FontWeight(600), style.TextColor(p.TextMuted))
+					selectString(&currentLevel, currentLevel, levelLabels, "日志级别筛选", func(string) {
+						c.logLevel = levelValues[optionIndexByLabel(levelLabels, currentLevel)]
+						c.invalidate()
+					})
+				})
+				ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(5)).Children(func() {
+					ui.Text("关键字").Style(style.FontSize(10.5), style.FontWeight(600), style.TextColor(p.TextMuted))
+					searchFieldApply(c.logQuery, func(value string) {
+						c.logQuery = value
+						c.invalidate()
+					}).Placeholder("搜索消息、来源或级别").Label("日志关键字筛选")
+				})
+				if c.logLevel != "all" || strings.TrimSpace(c.logQuery) != "" {
+					c.labeledAction(iconClose, "清除筛选", false).OnClick(func() {
+						c.logLevel = "all"
+						c.logQuery = ""
+						c.invalidate()
+					})
+				}
+			})
 			if len(logs) == 0 {
-				c.emptyState("暂无日志", "应用或内核产生日志后会自动出现在这里。", nil)
+				if sourceCount > 0 {
+					c.emptyState("暂无匹配日志", "调整日志级别、关键字或来源筛选。", nil)
+				} else {
+					c.emptyState("暂无日志", "应用或内核产生日志后会自动出现在这里。", nil)
+				}
 				return
 			}
 			ui.ScrollView().Style(style.Overflow(style.ScrollBoth), style.Grow(1), style.Width(style.Fill), style.MinWidth(0), style.Padding(0)).Key("logs-scroll").Children(func() {
@@ -678,6 +713,37 @@ func (c *Controller) logsPage() {
 			})
 		})
 	})
+}
+
+func logLevelFilterOptions() ([]string, []string) {
+	return []string{"全部级别", "TRACE", "DEBUG", "INFO", "WARN", "ERROR"}, []string{"all", "trace", "debug", "info", "warn", "error"}
+}
+
+func logLevelFilterLabel(level string) string {
+	level = strings.ToLower(strings.TrimSpace(level))
+	if level == "" || level == "all" {
+		return "全部级别"
+	}
+	return strings.ToUpper(canonicalLogLevel(level))
+}
+
+func runtimeLogLevelLabel(level string) string {
+	return strings.ToUpper(control.NormalizeRuntimeLogLevel(level))
+}
+
+func runtimeLogLevelDescription(level string) string {
+	switch control.NormalizeRuntimeLogLevel(level) {
+	case control.RuntimeLogLevelTrace:
+		return "记录全部 TRACE 及以上日志，信息最完整，适合深入排查"
+	case control.RuntimeLogLevelDebug:
+		return "记录 DEBUG 及以上日志，适合排查连接、规则与转发过程"
+	case control.RuntimeLogLevelWarn:
+		return "仅记录 WARN 及以上日志，减少日常运行时的信息噪声"
+	case control.RuntimeLogLevelError:
+		return "仅记录 ERROR 日志，只保留明确的错误事件"
+	default:
+		return "记录 INFO 及以上日志，在运行状态和日志量之间保持平衡"
+	}
 }
 
 func (c *Controller) logsContentWidth() float32 {
@@ -729,7 +795,7 @@ func (c *Controller) connectionsPage() {
 				{Title: "流量", Width: trafficWidth, Align: style.End},
 				{Title: "操作", Width: actionWidth, Fixed: true},
 			}
-			rowTable(tableOf(conns, cols), func(row, col int) {
+			stripedRowTable(tableOf(conns, cols), c.stripedRowBackground, func(row, col int) {
 				conn := conns[row]
 				labels := connectionview.Describe(conn, c.snapshot.Routes, c.snapshot.Inbounds, c.snapshot.Catalog)
 				switch col {
@@ -834,6 +900,35 @@ func (c *Controller) settingsPage() {
 			})
 			c.sectionDivider()
 			c.inboundsSettingsSection()
+			c.sectionDivider()
+			c.sectionHeader("日志采集", "最低采集级别，默认 INFO；保存后重新应用内核配置", nil)
+			levelLabels := []string{"TRACE", "DEBUG", "INFO", "WARN", "ERROR"}
+			levelValues := []string{
+				control.RuntimeLogLevelTrace,
+				control.RuntimeLogLevelDebug,
+				control.RuntimeLogLevelInfo,
+				control.RuntimeLogLevelWarn,
+				control.RuntimeLogLevelError,
+			}
+			currentLogLevel := runtimeLogLevelLabel(c.settingsDraft[control.SettingRuntimeLogLevel])
+			ui.Row().Style(style.Width(style.Fill), style.Gap(18), style.Align(style.End)).Children(func() {
+				ui.Column().Style(style.Width(190), style.Gap(6)).Children(func() {
+					ui.Text("采集级别").Style(style.FontSize(11), style.FontWeight(600), style.TextColor(p.TextMuted))
+					selectString(&currentLogLevel, currentLogLevel, levelLabels, "日志采集级别", func(string) {
+						c.settingsDraft[control.SettingRuntimeLogLevel] = levelValues[optionIndexByLabel(levelLabels, currentLogLevel)]
+					})
+				})
+				ui.Column().Style(style.Grow(1), style.MinWidth(240), style.Gap(6)).Children(func() {
+					ui.Text("级别说明").Style(style.FontSize(11), style.FontWeight(600), style.TextColor(p.TextMuted))
+					ui.Text(runtimeLogLevelDescription(c.settingsDraft[control.SettingRuntimeLogLevel])).
+						Style(style.FontSize(11), style.TextColor(p.TextMuted), style.LineHeight(1.45))
+				})
+			})
+			ui.Row().Style(style.Width(style.Fill), style.Justify(style.End)).Children(func() {
+				c.labeledAction(iconCheck, "保存日志设置", true).Disabled(c.busy).OnClick(func() {
+					c.saveRuntimeLogLevel()
+				})
+			})
 			c.sectionDivider()
 			c.sectionHeader("外观", "界面偏好即时生效并保存在本地", nil)
 			ui.Row().Style(style.Width(style.Fill), style.Align(style.Center)).Children(func() {

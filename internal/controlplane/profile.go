@@ -24,6 +24,7 @@ type ProfileService struct {
 	compiler control.ConfigCompiler
 	audit    control.AuditRecorder
 	logs     *OperationLogger
+	logLevel func(context.Context) string
 	now      func() time.Time
 	id       func(prefix string) (string, error)
 }
@@ -43,6 +44,13 @@ func (s *ProfileService) SetOperationLogger(logs *OperationLogger) {
 		return
 	}
 	s.logs = logs
+}
+
+func (s *ProfileService) SetRuntimeLogLevelProvider(provider func(context.Context) string) {
+	if s == nil {
+		return
+	}
+	s.logLevel = provider
 }
 
 // NewProfileService constructs the managed-state coordinator.
@@ -161,7 +169,7 @@ func (s *ProfileService) update(ctx context.Context, action string, mutate func(
 	if err := s.saveLocked(ctx, &next); err != nil {
 		return control.DesiredState{}, err
 	}
-	document, err := s.compiler.Compile(ctx, next)
+	document, err := s.compile(ctx, next)
 	if err != nil {
 		_ = s.store.Save(ctx, previous)
 		return control.DesiredState{}, err
@@ -191,7 +199,7 @@ func (s *ProfileService) persistAndApplyLocked(ctx context.Context, candidate co
 	if err := normalizeAndValidateState(&candidate); err != nil {
 		return control.DesiredState{}, err
 	}
-	document, err := s.compiler.Compile(ctx, candidate)
+	document, err := s.compile(ctx, candidate)
 	if err != nil {
 		return control.DesiredState{}, err
 	}
@@ -208,11 +216,19 @@ func (s *ProfileService) persistAndApplyLocked(ctx context.Context, candidate co
 }
 
 func (s *ProfileService) applyLocked(ctx context.Context, state control.DesiredState, options kernel.ApplyOptions) (kernel.ApplyResult, error) {
-	document, err := s.compiler.Compile(ctx, state)
+	document, err := s.compile(ctx, state)
 	if err != nil {
 		return kernel.ApplyResult{}, err
 	}
 	return s.manager.ApplyConfig(ctx, document, options)
+}
+
+func (s *ProfileService) compile(ctx context.Context, state control.DesiredState) (kernel.ConfigDocument, error) {
+	level := control.DefaultRuntimeLogLevel
+	if s.logLevel != nil {
+		level = s.logLevel(ctx)
+	}
+	return s.compiler.Compile(control.WithRuntimeLogLevel(ctx, level), state)
 }
 
 func (s *ProfileService) loadLocked(ctx context.Context) (control.DesiredState, error) {

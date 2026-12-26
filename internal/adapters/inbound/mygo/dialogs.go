@@ -21,8 +21,11 @@ func (c *Controller) editorDialog() {
 	ctx := ui.Current()
 	p := c.colors()
 	ui.Dialog(c.editorOpenSig, func(panel ui.Element) {
-		// TODO(mygo 1.0): .Width(editorWidth(c.editor.kind)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		ui.Column().Style(style.Width(editorWidth(c.editor.kind)), style.Gap(14), style.Padding(4)).Children(func() {
+		const dialogChromeWidth = 48
+		contentWidth := editorWidth(c.editor.kind)
+		panel.Style(style.MaxWidth(contentWidth + dialogChromeWidth))
+		// TODO(mygo 1.0): .Width(contentWidth) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Column().Style(style.Width(contentWidth), style.Gap(14), style.Padding(4)).Children(func() {
 			ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(10)).Children(func() {
 				ui.Column().Style(style.Grow(1), style.Gap(3)).Children(func() {
 					ui.Text(editorTitle(c.editor)).Style(style.FontSize(17), style.FontWeight(720), style.SingleLine(true))

@@ -3,7 +3,7 @@ const iconNames = [
   'search', 'bell', 'sun', 'moon', 'play', 'stop', 'plus', 'refresh',
   'chevron-up', 'chevron-down', 'chevron-right', 'arrow-up-right', 'check', 'alert', 'terminal',
   'lock', 'globe', 'cpu', 'clock', 'more', 'download', 'upload', 'drag', 'close',
-  'menu', 'filter', 'link', 'shield', 'zap', 'database', 'sparkles', 'external',
+  'menu', 'filter', 'link', 'shield', 'zap', 'database', 'sparkles', 'external', 'logs',
   'layers', 'sliders', 'gauge', 'compass', 'radio', 'eye', 'eye-off', 'power', 'copy', 'trash',
 ];
 
@@ -31,6 +31,7 @@ const paths = {
   check: '<path d="m5 12 4 4L19 6"/>',
   alert: '<path d="M12 3 2.8 20h18.4L12 3Z"/><path d="M12 9v5M12 17.5v.1"/>',
   terminal: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3M13 15h4"/>',
+  logs: '<path d="M15 12h-5"/><path d="M15 8h-5"/><path d="M19 17V5a2 2 0 0 0-2-2H4"/><path d="M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3"/>',
   lock: '<rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>',
   globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/>',
   cpu: '<rect x="7" y="7" width="10" height="10" rx="2"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/><rect x="10" y="10" width="4" height="4" rx="1"/>',

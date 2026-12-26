@@ -157,6 +157,51 @@ type mergedLog struct {
 	App     bool
 }
 
+func canonicalLogLevel(level string) string {
+	switch strings.ToLower(strings.TrimSpace(level)) {
+	case "trace":
+		return control.RuntimeLogLevelTrace
+	case "debug":
+		return control.RuntimeLogLevelDebug
+	case "info":
+		return control.RuntimeLogLevelInfo
+	case "warn", "warning":
+		return control.RuntimeLogLevelWarn
+	case "error", "fatal", "panic":
+		return control.RuntimeLogLevelError
+	default:
+		return strings.ToLower(strings.TrimSpace(level))
+	}
+}
+
+func filterMergedLogs(logs []mergedLog, level, query string) []mergedLog {
+	level = strings.ToLower(strings.TrimSpace(level))
+	if level == "all" {
+		level = ""
+	} else {
+		level = canonicalLogLevel(level)
+	}
+	query = strings.ToLower(strings.TrimSpace(query))
+	result := make([]mergedLog, 0, len(logs))
+	for _, entry := range logs {
+		if level != "" && canonicalLogLevel(entry.Level) != level {
+			continue
+		}
+		if query != "" {
+			channel := "kernel 内核"
+			if entry.App {
+				channel = "app 应用"
+			}
+			haystack := strings.ToLower(strings.Join([]string{entry.Level, entry.Source, entry.Message, channel}, " "))
+			if !strings.Contains(haystack, query) {
+				continue
+			}
+		}
+		result = append(result, entry)
+	}
+	return result
+}
+
 func (s snapshot) mergedLogs(appOnly, kernelOnly bool) []mergedLog {
 	result := make([]mergedLog, 0, len(s.Activity)+len(s.KernelLogs))
 	if !kernelOnly {

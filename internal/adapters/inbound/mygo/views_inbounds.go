@@ -67,7 +67,7 @@ func (c *Controller) inboundsSettingsSection() {
 		{Title: "状态", Width: 82},
 		{Title: "操作", Width: tableActionColumnWidth(1), Fixed: true},
 	}
-	rowTable(tableOf(inbounds, cols), func(row, col int) {
+	stripedRowTable(tableOf(inbounds, cols), c.stripedRowBackground, func(row, col int) {
 		inbound := inbounds[row]
 		switch col {
 		case 0:

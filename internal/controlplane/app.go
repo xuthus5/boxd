@@ -2,6 +2,7 @@
 package controlplane
 
 import (
+	"context"
 	"log/slog"
 
 	"github.com/xuthus5/boxd/control"
@@ -63,6 +64,39 @@ func NewWithDependencies(kernelManager kernel.Manager, configStore kernel.Config
 	audit.SetOperationLogger(operationLogs)
 	settingsService := NewSettingsService(settingsRepository)
 	settingsService.SetAuditor(audit)
+	runtimeLogLevel := control.DefaultRuntimeLogLevel
+	if settingsRepository != nil {
+		if setting, found, err := settingsRepository.Get(context.Background(), control.SettingRuntimeLogLevel); err == nil && found && control.ValidRuntimeLogLevel(setting.Value) {
+			runtimeLogLevel = control.NormalizeRuntimeLogLevel(setting.Value)
+		}
+	}
+	activityLogs.SetMinLevel(runtimeLogLevel)
+	operationLogs.SetMinLevel(runtimeLogLevel)
+	if profileService != nil {
+		profileService.SetRuntimeLogLevelProvider(func(ctx context.Context) string {
+			if settingsRepository == nil {
+				return control.DefaultRuntimeLogLevel
+			}
+			setting, found, err := settingsRepository.Get(ctx, control.SettingRuntimeLogLevel)
+			if err != nil || !found || !control.ValidRuntimeLogLevel(setting.Value) {
+				return control.DefaultRuntimeLogLevel
+			}
+			return control.NormalizeRuntimeLogLevel(setting.Value)
+		})
+	}
+	settingsService.SetRuntimeLogLevelChanged(func(ctx context.Context, level string) error {
+		if profileService != nil {
+			if _, err := profileService.Reconcile(ctx, kernel.ApplyOptions{
+				Source:           "settings",
+				RestartIfRunning: true,
+			}); err != nil {
+				return err
+			}
+		}
+		activityLogs.SetMinLevel(level)
+		operationLogs.SetMinLevel(level)
+		return nil
+	})
 	subscriptions := NewSubscriptionService(profileService, dependencies.Downloader, dependencies.SubscriptionParser, settingsService)
 	subscriptions.SetOperationLogger(operationLogs)
 	if profileService != nil {

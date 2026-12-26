@@ -137,3 +137,53 @@ func TestChainEditorRendersVisualPathAndResourceGroups(t *testing.T) {
 		t.Fatalf("hops = %+v", controller.editor.chain.Hops)
 	}
 }
+
+func TestEgressEditorsStayInsideDialogAtMinimumWindowWidth(t *testing.T) {
+	tests := []struct {
+		name         string
+		action       string
+		contentWidth float32
+		markers      []string
+	}{
+		{
+			name:         "group",
+			action:       "编辑策略组 Auto Select",
+			contentWidth: 820,
+			markers:      []string{"可用节点", "已选成员", "添加全部筛选节点", "取消", "保存"},
+		},
+		{
+			name:         "chain",
+			action:       "编辑链路 Two hop",
+			contentWidth: 780,
+			markers:      []string{"添加跳点", "链路路径", "取消", "保存"},
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			controller := newViewTestController(ControllerOptions{})
+			controller.page = pageEgress
+			tester := ui.NewTester(controller.View, 960, 860)
+			if err := tester.Click(test.action); err != nil {
+				t.Fatalf("open editor: %v", err)
+			}
+			tester.Frame()
+			dialog, ok := tester.AccessByRole(ui.RoleDialog, "")
+			if !ok {
+				t.Fatal("dialog was not exposed")
+			}
+			left, right := dialog.Bounds.X, dialog.Bounds.X+dialog.Bounds.W
+			if dialog.Bounds.W < test.contentWidth+42 {
+				t.Fatalf("dialog width %.1f does not contain %.1fpx editor content", dialog.Bounds.W, test.contentWidth)
+			}
+			for _, marker := range test.markers {
+				bounds, ok := tester.Find(marker)
+				if !ok {
+					t.Fatalf("editor marker %q was not rendered", marker)
+				}
+				if bounds.X < left || bounds.X+bounds.W > right {
+					t.Fatalf("%q spans %.1f..%.1f, outside dialog %.1f..%.1f", marker, bounds.X, bounds.X+bounds.W, left, right)
+				}
+			}
+		})
+	}
+}

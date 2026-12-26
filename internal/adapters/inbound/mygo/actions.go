@@ -95,11 +95,12 @@ func (c *Controller) testNodes(ids []string, kind control.NodeTestKind, target s
 		return
 	}
 	c.busy = true
+	c.nodeTesting = true
 	c.setNotice("节点测速中…", false)
 	for _, id := range ids {
 		c.nodeTests[id] = "测速中…"
 	}
-	c.window.Invalidate()
+	c.invalidate()
 	app := c.runtime.Control
 	go func() {
 		ctx, cancel := context.WithTimeout(c.ctx, 90*time.Second)
@@ -118,8 +119,9 @@ func (c *Controller) testNodes(ids []string, kind control.NodeTestKind, target s
 			}
 			outcomes = append(outcomes, batch...)
 		}
-		c.window.Update(func() {
+		c.runOnUI(func() {
 			c.busy = false
+			c.nodeTesting = false
 			for _, outcome := range outcomes {
 				if outcome.Error != "" {
 					c.nodeTests[outcome.NodeID] = "失败 · " + oneLine(outcome.Error)
@@ -254,6 +256,18 @@ func (c *Controller) saveSettings() {
 			}
 		}
 		return nil
+	})
+}
+
+func (c *Controller) saveRuntimeLogLevel() {
+	if c.runtime == nil || c.busy {
+		return
+	}
+	level := control.NormalizeRuntimeLogLevel(c.settingsDraft[control.SettingRuntimeLogLevel])
+	c.settingsDraft[control.SettingRuntimeLogLevel] = level
+	c.run("保存日志采集级别", func(ctx context.Context, app control.Application) error {
+		_, err := app.Settings().Set(ctx, control.SettingRuntimeLogLevel, level)
+		return err
 	})
 }
 

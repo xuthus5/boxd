@@ -905,7 +905,7 @@ func sanitizeURL(raw string) string {
 func makeSettingsMap(settings []control.Setting) map[string]string {
 	defaults := map[string]string{
 		"theme": "light", "autoRefresh": "on", "autoStart": "off", "requestLog": "on",
-		"accessControl": "on", "dnsCache": "on", "compactTable": "off", "runtime-log-level": "info",
+		"accessControl": "on", "dnsCache": "on", "compactTable": "off", control.SettingRuntimeLogLevel: control.DefaultRuntimeLogLevel,
 		control.SettingSubscriptionMaxAttempts: "3", control.SettingSubscriptionConflictPolicy: control.SubscriptionConflictFollowRemote,
 	}
 	for _, setting := range settings {

@@ -120,7 +120,7 @@ func (c *Controller) groupAvailableNodes(d *groupDraft) {
 			}
 			// TODO(mygo 1.0): .Background(p.SurfaceAlt) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			// TODO(mygo 1.0): .Border(p.BorderSoft) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderWidth(func() … {…}), s.BorderColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			ui.Column().Style(s.Width(s.Fill), s.Height(196), s.Background(p.SurfaceAlt), s.BorderWidth(1), s.BorderColor(p.BorderSoft), s.Radius(10), s.Padding(16), s.Gap(5), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Height(196), s.Background(p.SurfaceAlt), s.BorderWidth(1), s.BorderColor(p.Border), s.Radius(10), s.Padding(16), s.Gap(5), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 				// TODO(mygo 1.0): .TextColor(p.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Text(title).Style(s.FontSize(12), s.FontWeight(600), s.TextColor(p.TextMuted))
 				// TODO(mygo 1.0): .TextColor(p.TextFaint) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
@@ -142,7 +142,7 @@ func (c *Controller) groupAvailableNodes(d *groupDraft) {
 						c.invalidate()
 					})
 				})
-			}).Style(s.Width(s.Fill), s.Height(196), s.Padding(3), s.Background(p.SurfaceAlt), s.BorderWidth(1), s.BorderColor(p.BorderSoft), s.Radius(10))
+			}).Style(s.Width(s.Fill), s.Height(196), s.Padding(3), s.Background(p.SurfaceAlt), s.BorderWidth(1), s.BorderColor(p.Border), s.Radius(10))
 		}
 		button := c.labeledAction(iconPlus, "添加全部筛选节点", false)
 		if len(nodes) == 0 {
@@ -174,7 +174,7 @@ func (c *Controller) groupSelectedMembers(d *groupDraft) {
 		if len(d.Members) == 0 {
 			// TODO(mygo 1.0): .Background(p.SurfaceAlt) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			// TODO(mygo 1.0): .Border(p.BorderSoft) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderWidth(func() … {…}), s.BorderColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			ui.Column().Style(s.Width(s.Fill), s.Height(225), s.Background(p.SurfaceAlt), s.BorderWidth(1), s.BorderColor(p.BorderSoft), s.Radius(10), s.Padding(16), s.Gap(5), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Height(225), s.Background(p.SurfaceAlt), s.BorderWidth(1), s.BorderColor(p.Border), s.Radius(10), s.Padding(16), s.Gap(5), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 				// TODO(mygo 1.0): .TextColor(p.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Text("还没有成员").Style(s.FontSize(12), s.FontWeight(600), s.TextColor(p.TextMuted))
 				// TODO(mygo 1.0): .TextColor(p.TextFaint) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
@@ -226,7 +226,7 @@ func (c *Controller) groupSelectedMembers(d *groupDraft) {
 						c.invalidate()
 					})
 				})
-			}).Style(s.Width(s.Fill), s.Height(196), s.Padding(3), s.Background(p.SurfaceAlt), s.BorderWidth(1), s.BorderColor(p.BorderSoft), s.Radius(10))
+			}).Style(s.Width(s.Fill), s.Height(196), s.Padding(3), s.Background(p.SurfaceAlt), s.BorderWidth(1), s.BorderColor(p.Border), s.Radius(10))
 		}
 		clear := c.labeledAction(iconTrash, "清空成员", false)
 		if len(d.Members) == 0 {

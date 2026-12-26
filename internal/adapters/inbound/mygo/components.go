@@ -102,6 +102,14 @@ func tableActionColumnWidth(buttons int) float32 {
 }
 
 func (c *Controller) labeledAction(icon *ui.SVG, label string, primary bool) ui.Element {
+	return c.actionButton(icon, label, primary, false)
+}
+
+func (c *Controller) loadingAction(label string, primary bool) ui.Element {
+	return c.actionButton(nil, label, primary, true)
+}
+
+func (c *Controller) actionButton(icon *ui.SVG, label string, primary, loading bool) ui.Element {
 	p := c.colors()
 	button := ui.ButtonBase().Key("action-"+label).Label(label).Style(s.Height(34), s.Padding(0, 13), s.Radius(9), s.Gap(7), s.Align(s.Center))
 	if primary {
@@ -113,9 +121,19 @@ func (c *Controller) labeledAction(icon *ui.SVG, label string, primary bool) ui.
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		button.Style(s.Background(p.SurfaceAlt), s.BorderWidth(1), s.BorderColor(p.Border), s.TextColor(p.Text))
 	}
+	if loading {
+		button.Disabled(true).DimDisabled(false)
+	}
 	return button.Children(func() {
 		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if icon != nil {
+		if loading {
+			ui.Spinner().Label(label).Style(s.Width(16), s.Height(16), s.TextColor(func() s.Color {
+				if primary {
+					return p.AccentText
+				}
+				return p.TextMuted
+			}()))
+		} else if icon != nil {
 			// TODO(mygo 1.0): .TextColor(func() s.Color { if primary { return p.AccentText } return p.TextMuted }()) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Icon(icon).Style(s.FontSize(15), s.TextColor(func() s.Color {
 				if primary {
@@ -217,6 +235,14 @@ func (c *Controller) styleSpaciousTable(tb *ui.TableElement[rowKey, int], rows i
 	))
 	tb.Rows.Style(s.Gap(spaciousTableRowGap))
 	return tb.Style(s.Height(c.spaciousTableHeightForRows(rows)))
+}
+
+func (c *Controller) stripedRowBackground(index int) s.Color {
+	p := c.colors()
+	if index%2 == 1 {
+		return p.SurfaceAlt
+	}
+	return p.Surface
 }
 
 func humanBytes(value int64) string {

@@ -19,7 +19,7 @@ var (
 	iconRoutes        = mustIcon("M5 5v9a3 3 0 0 0 3 3h11M5 9h6a3 3 0 0 1 3 3v5M16 14l3 3-3 3")
 	iconDNS           = mustIcon("M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm-8 9h16M12 3c2.2 2.2 3.5 5.3 3.5 9S14.2 18.8 12 21M12 3C9.8 5.2 8.5 8.3 8.5 12s1.3 6.8 3.5 9")
 	iconRuleSets      = mustIcon("M6 4h12v16H6zM9 8h6M9 12h6M9 16h4")
-	iconLogs          = mustIcon("M5 5h14v14H5zM8 9l2 2-2 2M12 15h4")
+	iconLogs          = mustIcon("M15 12h-5M15 8h-5M19 17V5a2 2 0 0 0-2-2H4M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3")
 	iconConnections   = mustIcon("M8 12a4 4 0 0 1 4-4h3M16 12a4 4 0 0 1-4 4H9M14 6l2 2-2 2M10 14l-2 2 2 2")
 	iconTerminal      = mustIcon("M4 5h16v14H4zM7 9l3 3-3 3M13 15h4")
 	iconSettings      = mustIcon("M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6Zm8 3-2-.7.7-2-1.4-1.4-2 .7L14.6 6H9.4L8.7 8.6l-2-.7L5.3 9.3l.7 2L4 12l.7 2-1.4 1.4 2 .7.7 2.6h5.2l.7-2.6 2 .7 1.4-1.4-.7-2L20 12Z")

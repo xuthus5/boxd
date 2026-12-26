@@ -58,7 +58,7 @@ var navigation = []navItem{
 	{pageLogs, "日志", "运行日志", "logs", "应用事件与内核输出统一按时间排列，点击任意行即可复制"},
 	{pageConnections, "连接", "活动连接", "connections", "实时数据来自当前内核连接表"},
 	{pageTerminal, "终端", "应用到终端", "terminal", "复制 Mixed 入口的 HTTP / HTTPS 代理命令"},
-	{pageSettings, "设置", "设置", "settings", "同步、入口、界面与本地数据"},
+	{pageSettings, "设置", "设置", "settings", "同步、入口、日志、界面与本地数据"},
 	{pageAbout, "关于", "关于 BOXD", "about", "产品版本、开源仓库与更新信息"},
 }
 
@@ -100,7 +100,10 @@ type Controller struct {
 	deleteName string
 
 	logFilter      int
+	logLevel       string
+	logQuery       string
 	nodeTests      map[string]string
+	nodeTesting    bool
 	nodeTestKind   control.NodeTestKind
 	nodeTestURL    string
 	terminalFamily control.TerminalFamily
@@ -221,6 +224,7 @@ func NewController(loader Loader, options ControllerOptions) *Controller {
 		revision:        ui.NewSignal(0),
 		editorOpenSig:   ui.NewSignal(false),
 		deleteOpenSig:   ui.NewSignal(false),
+		logLevel:        "all",
 		nodeTests:       make(map[string]string),
 		nodeTestKind:    control.NodeTestKindURL,
 		nodeTestURL:     "https://www.gstatic.com/generate_204",
@@ -542,6 +546,7 @@ func (c *Controller) syncDrafts() {
 		control.SettingSubscriptionMaxAttempts:    "3",
 		control.SettingSubscriptionConflictPolicy: control.SubscriptionConflictFollowRemote,
 		control.SettingKernelAutoStart:            "false",
+		control.SettingRuntimeLogLevel:            control.DefaultRuntimeLogLevel,
 	}
 	for key, fallback := range defaults {
 		if _, exists := c.settingsDraft[key]; !exists {
@@ -562,7 +567,7 @@ func (c *Controller) run(label string, fn func(context.Context, control.Applicat
 		ctx, cancel := context.WithTimeout(c.ctx, 45*time.Second)
 		defer cancel()
 		err := fn(ctx, app)
-		c.window.Update(func() {
+		c.runOnUI(func() {
 			c.busy = false
 			if err != nil {
 				c.setNotice(label+"失败："+err.Error(), true)

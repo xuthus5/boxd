@@ -1,4 +1,4 @@
-import { icon, iconSprite } from './assets/icons.js?v=terminal-access-1';
+import { icon, iconSprite } from './assets/icons.js?v=logs-icon-1';
 import {
   api,
   formatBytes,
@@ -17,7 +17,7 @@ const VIEW_META = {
   subscriptions: { label: '订阅', eyebrow: 'SUBSCRIPTIONS', icon: 'rss' },
   rulesets: { label: '规则集', eyebrow: 'RULE SETS', icon: 'rules' },
   observability: { label: '观测', eyebrow: 'OBSERVABILITY', icon: 'activity' },
-  logs: { label: '日志', eyebrow: 'STREAMING LOGS', icon: 'terminal' },
+  logs: { label: '日志', eyebrow: 'STREAMING LOGS', icon: 'logs' },
   terminal: { label: '终端', eyebrow: 'TERMINAL ACCESS', icon: 'terminal' },
   settings: { label: '设置', eyebrow: 'SETTINGS', icon: 'settings' },
 };

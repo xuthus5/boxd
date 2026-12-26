@@ -619,7 +619,7 @@ func (c *Controller) subscriptionsPage() {
 				{Title: "状态", Width: statusWidth},
 				{Title: "操作", Width: actionWidth, Fixed: true},
 			}
-			rowTable(tableOf(subs, cols), func(row, col int) {
+			stripedRowTable(tableOf(subs, cols), c.stripedRowBackground, func(row, col int) {
 				sub := subs[row]
 				switch col {
 				case 0:
@@ -685,9 +685,13 @@ func (c *Controller) nodesPage() {
 					ui.Text("URL 测试地址（仅 URL 模式使用）").Style(s.FontSize(11), s.FontWeight(600), s.TextColor(p.TextMuted))
 					textInput(&c.nodeTestURL).Placeholder("https://www.gstatic.com/generate_204").Label("URL 测试地址")
 				})
-				c.labeledAction(iconPlay, "测试全部节点", true).OnClick(func() {
-					c.testAllNodes(c.nodeTestKind, c.nodeTestURL)
-				})
+				if c.nodeTesting {
+					c.loadingAction("正在测速…", true)
+				} else {
+					c.labeledAction(iconPlay, "测试全部节点", true).Disabled(c.busy || len(c.snapshot.Catalog.Nodes) == 0).OnClick(func() {
+						c.testAllNodes(c.nodeTestKind, c.nodeTestURL)
+					})
+				}
 			})
 			if len(c.snapshot.Catalog.Nodes) == 0 {
 				c.emptyState("还没有节点", "添加单个节点，或从分享链接批量导入。", func() {
@@ -712,7 +716,7 @@ func (c *Controller) nodesPage() {
 				{Title: "连通性", Width: testsWidth},
 				{Title: "操作", Width: actionWidth, Fixed: true},
 			}
-			rowTable(tableOf(nodes, cols), func(row, col int) {
+			stripedRowTable(tableOf(nodes, cols), c.stripedRowBackground, func(row, col int) {
 				node := nodes[row]
 				switch col {
 				case 0:

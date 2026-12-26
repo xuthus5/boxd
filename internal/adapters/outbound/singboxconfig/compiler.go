@@ -45,7 +45,7 @@ func (c *Compiler) Compile(ctx context.Context, state control.DesiredState) (ker
 	if err := ctx.Err(); err != nil {
 		return kernel.ConfigDocument{}, err
 	}
-	compiled, err := compileState(state)
+	compiled, err := compileState(state, control.RuntimeLogLevel(ctx))
 	if err != nil {
 		return kernel.ConfigDocument{}, err
 	}
@@ -61,7 +61,7 @@ func (c *Compiler) Compile(ctx context.Context, state control.DesiredState) (ker
 	}, nil
 }
 
-func compileState(state control.DesiredState) (map[string]any, error) {
+func compileState(state control.DesiredState, logLevel string) (map[string]any, error) {
 	index, err := buildIndex(state)
 	if err != nil {
 		return nil, err
@@ -85,7 +85,7 @@ func compileState(state control.DesiredState) (map[string]any, error) {
 	routeOptions["default_domain_resolver"] = dnsBootstrapTag
 	return map[string]any{
 		"log": map[string]any{
-			"level":     "info",
+			"level":     control.NormalizeRuntimeLogLevel(logLevel),
 			"timestamp": true,
 		},
 		"dns":       dnsOptions,

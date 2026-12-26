@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"sort"
+	"sync/atomic"
 
 	"github.com/xuthus5/boxd/control"
 	"github.com/xuthus5/boxd/kernel"
@@ -15,10 +16,20 @@ import (
 type OperationLogger struct {
 	activity control.ActivityLogAPI
 	logger   *slog.Logger
+	minLevel atomic.Int32
 }
 
 func NewOperationLogger(activity control.ActivityLogAPI, logger *slog.Logger) *OperationLogger {
-	return &OperationLogger{activity: activity, logger: logger}
+	result := &OperationLogger{activity: activity, logger: logger}
+	result.minLevel.Store(int32(control.RuntimeLogLevelRank(control.DefaultRuntimeLogLevel)))
+	return result
+}
+
+func (l *OperationLogger) SetMinLevel(level string) {
+	if l == nil {
+		return
+	}
+	l.minLevel.Store(int32(control.RuntimeLogLevelRank(control.NormalizeRuntimeLogLevel(level))))
 }
 
 func (l *OperationLogger) Info(ctx context.Context, source, message string, fields map[string]any) {
@@ -31,6 +42,9 @@ func (l *OperationLogger) Error(ctx context.Context, source, message string, fie
 
 func (l *OperationLogger) log(ctx context.Context, level, source, message string, fields map[string]any, err error) {
 	if l == nil {
+		return
+	}
+	if control.RuntimeLogLevelRank(level) < int(l.minLevel.Load()) {
 		return
 	}
 	fields = cloneOperationFields(fields)
