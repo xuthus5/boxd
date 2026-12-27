@@ -5,6 +5,7 @@ import (
 	"sync/atomic"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/plugins/updater"
 	"github.com/egoist/mygo/ui"
 	"github.com/xuthus5/boxd/internal/filemanager"
 	"github.com/xuthus5/boxd/internal/updatecheck"
@@ -26,7 +27,6 @@ type HostOptions struct {
 	OnLaunchAtLoginChange   func(bool) error
 	OnGPUAccelerationChange func(bool) error
 	Project                 updatecheck.Project
-	UpdateChecker           updatecheck.Checker
 }
 
 // Host owns the single native window and optional tray icon. It never opens an
@@ -53,7 +53,6 @@ func NewHost(loader Loader, options HostOptions) *Host {
 		OnGPUAccelerationChange: options.OnGPUAccelerationChange,
 		OnOpenPath:              filemanager.OpenDirectory,
 		Project:                 options.Project,
-		UpdateChecker:           options.UpdateChecker,
 	}), options: options}
 }
 
@@ -120,7 +119,12 @@ func (h *Host) PrepareQuit() {
 
 func (h *Host) setUpMenu() {
 	mygo.App.SetMenu(mygo.NewMenu([]*mygo.MenuItem{
-		{Role: mygo.RoleAppMenu},
+		{Label: "BOXD", Submenu: []*mygo.MenuItem{
+			{Role: mygo.RoleAbout},
+			updater.MenuItem(),
+			mygo.Separator(),
+			{Role: mygo.RoleQuit},
+		}},
 		{Role: mygo.RoleFileMenu},
 		{Role: mygo.RoleEditMenu},
 		{Role: mygo.RoleViewMenu},

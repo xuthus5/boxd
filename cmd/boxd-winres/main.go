@@ -17,7 +17,7 @@ const (
 	defaultIconPath = "resources/icon.png"
 	defaultOutPath  = "cmd/boxd-desktop/rsrc_windows_amd64.syso"
 	defaultICOPath  = "cmd/boxd-desktop/rsrc_windows_amd64.ico"
-	defaultVersion  = "0.1.0-dev"
+	defaultVersion  = "0.1.0"
 )
 
 func main() {

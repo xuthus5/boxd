@@ -6,6 +6,8 @@ uses [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) conventions.
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-27
+
 ### Added
 
 - Native MyGo desktop client for Linux, macOS, and Windows with overview,
@@ -54,6 +56,9 @@ uses [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) conventions.
 
 ### Changed
 
+- Desktop packaging and signed updates now use MyGo's official `mygo build`
+  flow for Linux, macOS, and Windows, including delta updates and signed update
+  manifests; GoReleaser now owns only headless server binaries and containers.
 - Subscription synchronization now defaults to the `follow_remote` conflict
   policy when no setting exists. Local-copy retention requires explicitly
   selecting `keep_local` in both the Web and native desktop settings.

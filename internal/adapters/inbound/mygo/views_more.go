@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo/plugins/updater"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/xuthus5/boxd/control"
@@ -1095,65 +1096,24 @@ func (c *Controller) aboutRepositorySection() {
 			c.openExternal(c.project.IssuesURL, "打开问题反馈")
 		})
 		ui.Box().Style(style.Grow(1))
-		checking := c.update.state == updateChecking || c.options.UpdateChecker == nil
-		c.labeledAction(iconRefresh, "检查更新", true).Disabled(checking).OnClick(func() {
-			c.checkForUpdates()
+		c.labeledAction(iconRefresh, "检查更新", true).OnClick(func() {
+			updater.CheckForUpdates()
 		})
 	})
 }
 
 func (c *Controller) aboutUpdateStatus() {
 	p := c.colors()
-	tone, fill := p.TextMuted, p.SurfaceAlt
-	switch c.update.state {
-	case updateChecking:
-		tone, fill = p.Accent, p.AccentSoft
-	case updateCurrent:
-		tone, fill = p.Success, p.SuccessSoft
-	case updateAvailable:
-		tone, fill = p.Success, p.SuccessSoft
-	case updateNoRelease, updateUnknown:
-		tone, fill = p.Warning, p.WarningSoft
-	case updateFailed:
-		tone, fill = p.Danger, p.DangerSoft
-	}
-	if c.options.UpdateChecker == nil {
-		tone, fill = p.TextMuted, p.SurfaceAlt
-	}
+	tone, fill := p.Accent, p.AccentSoft
 	// TODO(mygo 1.0): .Background(fill) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	// TODO(mygo 1.0): .Border(tone.Alpha(0.16)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderWidth(func() … {…}), s.BorderColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	ui.Row().Style(style.Width(style.Fill), style.Padding(12, 14), style.Radius(12), style.Background(fill), style.BorderWidth(1), style.BorderColor(tone.Alpha(0.16)), style.Align(style.Center), style.Gap(10)).Children(func() {
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if c.update.state == updateChecking {
-			// TODO(mygo 1.0): .TextColor(tone) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			ui.Spinner().Style(style.Width(16), style.Height(16), style.TextColor(tone))
-		} else {
-			icon := iconRefresh
-			switch c.update.state {
-			case updateCurrent, updateAvailable:
-				icon = iconCheck
-			case updateNoRelease, updateUnknown, updateFailed:
-				icon = iconAlert
-			}
-			// TODO(mygo 1.0): .TextColor(tone) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			ui.Icon(icon).Style(style.FontSize(16), style.TextColor(tone))
-		}
+		ui.Icon(iconRefresh).Style(style.FontSize(16), style.TextColor(tone))
 		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
-			// TODO(mygo 1.0): .TextColor(tone) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			ui.Text(c.updateTitle()).Style(style.FontSize(12), style.FontWeight(650), style.TextColor(tone), style.SingleLine(true))
+			ui.Text("MyGo 签名更新").Style(style.FontSize(12), style.FontWeight(650), style.TextColor(tone), style.SingleLine(true))
 			// TODO(mygo 1.0): .TextColor(p.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			ui.Text(c.updateDetail()).Style(style.FontSize(10.5), style.TextColor(p.TextMuted), style.SingleLine(true)).Tooltip(c.updateDetail())
+			ui.Text("自动检查并验证官方发布的签名更新，下载后安全替换并在重启后生效").Style(style.FontSize(10.5), style.TextColor(p.TextMuted), style.SingleLine(true))
 		})
-		switch c.update.state {
-		case updateAvailable, updateUnknown:
-			c.tonedAction(iconArrowRight, "查看版本", tone, fill).OnClick(func() {
-				c.openExternal(c.updateReleaseURL(), "打开发布版本")
-			})
-		case updateNoRelease:
-			c.tonedAction(iconArrowRight, "发布记录", tone, fill).OnClick(func() {
-				c.openExternal(c.project.ReleasesURL, "打开发布记录")
-			})
-		}
 	})
 }
 

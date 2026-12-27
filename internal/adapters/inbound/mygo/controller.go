@@ -3,7 +3,6 @@ package mygo
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net"
 	"reflect"
@@ -72,7 +71,6 @@ type Controller struct {
 	runtime  *Runtime
 	snapshot snapshot
 	project  updatecheck.Project
-	update   updateStatus
 
 	page            string
 	revision        *ui.Signal[int]
@@ -130,7 +128,6 @@ type ControllerOptions struct {
 	OnGPUAccelerationChange func(bool) error
 	OnOpenPath              func(string) error
 	Project                 updatecheck.Project
-	UpdateChecker           updatecheck.Checker
 }
 
 type editorKind int
@@ -219,7 +216,6 @@ func NewController(loader Loader, options ControllerOptions) *Controller {
 		loader:          loader,
 		options:         options,
 		project:         project,
-		update:          updateStatus{state: updateIdle},
 		page:            pageOverview,
 		revision:        ui.NewSignal(0),
 		editorOpenSig:   ui.NewSignal(false),
@@ -246,45 +242,6 @@ func (c *Controller) invalidate() {
 	if c.window != nil && !c.window.IsDestroyed() {
 		c.window.Invalidate()
 	}
-}
-
-func (c *Controller) completeUpdate(release updatecheck.Release, err error) {
-	c.update.checkedAt = time.Now()
-	switch {
-	case err == nil:
-		comparison, compareErr := updatecheck.CompareVersions(c.version(), release.Tag)
-		c.update.release = release
-		if compareErr != nil {
-			c.update.state = updateUnknown
-			c.update.err = "当前构建版本不是有效的语义化版本"
-		} else if comparison > 0 {
-			c.update.state = updateAvailable
-		} else {
-			c.update.state = updateCurrent
-		}
-	case errors.Is(err, updatecheck.ErrNoRelease):
-		c.update.state = updateNoRelease
-		c.update.err = ""
-	default:
-		c.update.state = updateFailed
-		c.update.err = err.Error()
-	}
-	c.runOnUI(c.invalidate)
-}
-
-func (c *Controller) checkForUpdates() {
-	if c.options.UpdateChecker == nil || c.update.state == updateChecking {
-		return
-	}
-	c.update = updateStatus{state: updateChecking}
-	c.invalidate()
-	checker := c.options.UpdateChecker
-	go func() {
-		ctx, cancel := context.WithTimeout(c.ctx, 15*time.Second)
-		defer cancel()
-		release, err := checker.LatestRelease(ctx)
-		c.runOnUI(func() { c.completeUpdate(release, err) })
-	}()
 }
 
 // runOnUI runs fn on the UI thread. Handlers and tests already run there;

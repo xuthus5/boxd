@@ -1,6 +1,6 @@
 {
   "name": "boxd-web-quality",
-  "version": "0.1.0-dev",
+  "version": "0.1.0",
   "private": true,
   "description": "Browser quality gates for the boxd control-plane console",
   "type": "module",

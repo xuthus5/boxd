@@ -19,6 +19,20 @@ func TestBestEffortWriterDoesNotBlockFileLogging(t *testing.T) {
 	}
 }
 
+func TestIsNightlyBuild(t *testing.T) {
+	tests := map[string]bool{
+		"0.0.0-nightly.12.1": true,
+		"0.1.0":              false,
+		"0.1.0-rc.1":         false,
+		"0.1.0-dev":          false,
+	}
+	for version, want := range tests {
+		if got := isNightlyBuild(version); got != want {
+			t.Errorf("isNightlyBuild(%q) = %v, want %v", version, got, want)
+		}
+	}
+}
+
 type failingWriter struct{}
 
 func (failingWriter) Write([]byte) (int, error) {

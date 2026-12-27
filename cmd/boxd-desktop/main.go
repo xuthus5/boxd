@@ -8,12 +8,13 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/plugins/updater"
 	"github.com/gofrs/flock"
 	desktop "github.com/xuthus5/boxd/internal/adapters/inbound/mygo"
-	"github.com/xuthus5/boxd/internal/adapters/outbound/githubrelease"
 	"github.com/xuthus5/boxd/internal/autostart"
 	"github.com/xuthus5/boxd/internal/bootstrap"
 	"github.com/xuthus5/boxd/internal/driver/singbox"
@@ -48,6 +49,10 @@ func run() error {
 
 	mygo.App.SetName("BOXD")
 	mygo.App.SetVersion(version.Version)
+	mygo.Use(updater.Plugin)
+	if isNightlyBuild(version.Version) {
+		mygo.Updater.SetPrereleases(true)
+	}
 	if !mygo.App.RequestSingleInstanceLock() {
 		return nil
 	}
@@ -149,7 +154,6 @@ func run() error {
 		LaunchAtLogin:   launchAtLogin,
 		GPUAcceleration: preferences.gpuAccelerationEnabled(),
 		Project:         project,
-		UpdateChecker:   githubrelease.New(project.Slug),
 		OnThemeChange: func(dark bool) error {
 			return updatePreferences(func(preferences *desktopPreferences) {
 				preferences.Theme = preferenceTheme(dark)
@@ -197,6 +201,10 @@ func run() error {
 	host.Close()
 	logger.Info("desktop shutdown complete")
 	return nil
+}
+
+func isNightlyBuild(buildVersion string) bool {
+	return strings.Contains(buildVersion, "-nightly.")
 }
 
 func resolveDataDir(configured string) (string, error) {

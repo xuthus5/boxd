@@ -853,7 +853,7 @@ func kernelRuntimeLabel(snapshot snapshot) string {
 
 func (c *Controller) version() string {
 	if c.runtime == nil || c.runtime.Version == "" {
-		return "0.1.0-dev"
+		return "0.1.0"
 	}
 	return c.runtime.Version
 }

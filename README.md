@@ -105,11 +105,13 @@ sudo ./install.sh
 
 ### 原生桌面端
 
-Linux、macOS 和 Windows 的桌面二进制及安装包发布在 [Releases](https://github.com/xuthus5/boxd/releases)：
+Linux、macOS 和 Windows 的桌面安装包由 MyGo 官方 `mygo build` 流程生成并发布在 [Releases](https://github.com/xuthus5/boxd/releases)：
 
-- Linux `amd64` / `arm64`：裸二进制、`.deb`、`.rpm`
-- macOS `amd64` / `arm64`：裸二进制
-- Windows `amd64`：裸二进制、便携 ZIP、NSIS 安装包
+- Linux `amd64` / `arm64`：用户目录归档（含 `install.sh`）、`.deb`、`.rpm` 和 AppImage
+- macOS universal（Intel 与 Apple Silicon）：`.dmg`、签名更新归档和 `install.sh`
+- Windows `amd64`：当前用户 NSIS 安装包、便携归档和 `install.ps1`
+
+桌面更新清单、完整更新归档与增量更新使用 MyGo Ed25519 签名，应用内置公钥校验通过后才会安装。Windows 安装版、macOS 应用以及 Linux AppImage / 用户目录安装支持自更新；Debian 与 RPM 包由系统包管理器更新。Nightly 使用独立的预发布标签 `v0.0.0-nightly.<run>.<attempt>`，不会成为稳定版应用的最新版本。
 
 桌面端与 Web 服务使用各自独立的数据目录，不监听 Web 管理端口。
 
@@ -147,8 +149,10 @@ make build
 
 ```bash
 make build-desktop       # 当前平台
-make build-desktop-all   # Linux / macOS / Windows 交叉编译
+make package-desktop     # 使用 MyGo 官方流程生成当前平台安装包
 ```
+
+`make build-desktop` 用于本地直连开发；正式桌面产物使用 `mygo build`。生成签名更新时需提前设置 `MYGO_UPDATER_PRIVATE_KEY`，并确保 `mygo.json` 中的 `updates.publicKey` 与对应公钥一致。
 
 常用检查：
 

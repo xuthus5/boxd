@@ -23,6 +23,8 @@ func main() {
 		err = runManifest(os.Args[2:])
 	case "render":
 		err = runRender(os.Args[2:])
+	case "mysums":
+		err = runMyGoChecksums(os.Args[2:])
 	default:
 		usage()
 		os.Exit(2)
@@ -36,6 +38,20 @@ func main() {
 func usage() {
 	fmt.Fprintln(os.Stderr, "usage: release-notes manifest --release-json FILE --assets DIR --out-dir DIR [options]")
 	fmt.Fprintln(os.Stderr, "       release-notes render --release-json FILE --assets DIR --channel stable|nightly --out FILE [options]")
+	fmt.Fprintln(os.Stderr, "       release-notes mysums --assets DIR --out FILE")
+}
+
+func runMyGoChecksums(args []string) error {
+	flags := flag.NewFlagSet("mysums", flag.ContinueOnError)
+	assetsDir := flags.String("assets", "", "directory containing the attached release assets")
+	out := flags.String("out", "", "output SHA256SUMS path")
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	if *assetsDir == "" || *out == "" {
+		return fmt.Errorf("--assets and --out are required")
+	}
+	return releasenotes.WriteMyGoChecksums(*out, *assetsDir)
 }
 
 func runManifest(args []string) error {

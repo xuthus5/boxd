@@ -19,9 +19,9 @@ open the Web management port and does not require the Web administrator login.
 
 | Platform | Architecture | Verification |
 | --- | --- | --- |
-| Linux | `amd64`, `arm64` | `amd64` real-window validation under Xvfb; both targets are published as raw binaries and deb/rpm packages |
-| macOS | `amd64`, `arm64` | Built and published in CI; signing and notarization require a macOS release host |
-| Windows | `amd64` | Raw binary, portable ZIP, and NSIS per-user installer; GUI subsystem, embedded application icon, and shortcut icons are verified |
+| Linux | `amd64`, `arm64` | `amd64` real-window validation under Xvfb; both targets are published as user-directory archives with `install.sh`, deb/rpm packages, and AppImages |
+| macOS | `universal` (Intel and Apple Silicon) | DMG and signed update archive built and verified on a macOS CI runner; current distribution uses ad-hoc signing and is not notarized |
+| Windows | `amd64` | User-directory archive and `install.ps1`, plus a MyGo-generated NSIS per-user installer; GUI subsystem and MyGo-managed application resources are verified |
 
 Linux TUN use still requires `/dev/net/tun` and `CAP_NET_ADMIN`. The desktop
 shell itself, subscription management, node editing, routing, DNS, rule sets,
@@ -30,7 +30,10 @@ Window state and the light/dark theme are persisted per user; the Web and deskto
 hosts use separate default data directories to avoid SQLite writer contention.
 Login-time startup is disabled by default and can be toggled in Settings. It uses
 the per-user Windows `Run` key, a macOS user LaunchAgent, or a Linux XDG
-autostart entry.
+autostart entry. Desktop update manifests and archives are signed by MyGo and
+verified against the public key embedded in the build. Windows installs, macOS
+apps, Linux AppImages, and user-directory `install.sh` installs can
+self-update; Debian/RPM installations are updated by the system package manager.
 
 ## Browsers
 

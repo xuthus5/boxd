@@ -1,15 +1,24 @@
 {
   "name": "BOXD",
-  "slug": "boxd",
+  "slug": "boxd-desktop",
   "identifier": "com.xuthus5.boxd",
-  "version": "0.1.0-dev",
+  "version": "0.1.0",
+  "publisher": "xuthus5",
+  "license": "Apache-2.0",
   "main": "./cmd/boxd-desktop",
   "out": "dist/desktop",
+  "updates": {
+    "publicKey": "W1wrywtq5YgVtVFEQ6EEyQ5401t5nWO6v6nFBGCx7u8=",
+    "github": "xuthus5/boxd",
+    "tagPrefix": "v",
+    "changelog": "dist/desktop/CHANGELOG.md"
+  },
   "linux": {
     "maintainer": "xuthus5",
     "comment": "Native control plane for BOXD",
     "categories": ["Network", "Utility"],
     "webview": false,
-    "command": ["boxd-desktop"]
+    "command": ["boxd-desktop"],
+    "formats": ["deb", "rpm", "appimage"]
   }
 }

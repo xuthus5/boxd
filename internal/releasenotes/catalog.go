@@ -140,6 +140,52 @@ func WriteChecksums(path, assetsDir string, assets []Asset, manifestPath string)
 	return nil
 }
 
+// WriteMyGoChecksums rebuilds the merged SHA256SUMS that mygo build uploads
+// from each platform. Parallel uploads can leave one platform's checksum file
+// replacing another's, so finalization writes the complete file from every
+// attached MyGo distributable.
+func WriteMyGoChecksums(path, assetsDir string) error {
+	entries, err := os.ReadDir(assetsDir)
+	if err != nil {
+		return fmt.Errorf("read release assets: %w", err)
+	}
+	names := make([]string, 0, len(entries))
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		if MyGoChecksumAsset(ClassifyAsset(entry.Name())) {
+			names = append(names, entry.Name())
+		}
+	}
+	sort.Strings(names)
+	var builder strings.Builder
+	for _, name := range names {
+		digest, err := fileSHA256(filepath.Join(assetsDir, name))
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(&builder, "%s  %s\n", digest, name)
+	}
+	if err := os.WriteFile(path, []byte(builder.String()), 0o644); err != nil {
+		return fmt.Errorf("write MyGo checksums: %w", err)
+	}
+	return nil
+}
+
+func MyGoChecksumAsset(asset Asset) bool {
+	switch asset.Category {
+	case CategoryWindows, CategoryLinux, CategoryMacOS:
+		return true
+	case CategoryUpdates:
+		return asset.Kind == KindDeltaUpdate
+	case CategoryMetadata:
+		return asset.Kind == KindInstallScript
+	default:
+		return false
+	}
+}
+
 func fileSHA256(path string) (string, error) {
 	file, err := os.Open(path)
 	if err != nil {

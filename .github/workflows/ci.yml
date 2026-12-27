@@ -81,8 +81,8 @@ jobs:
       - name: Run static quality checks
         run: npm run check
 
-  build:
-    name: GoReleaser build verification
+  server:
+    name: Headless server package verification
     needs: test
     runs-on: ubuntu-latest
     steps:
@@ -96,11 +96,6 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
-
-      - name: Install packaging tools
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y file nsis rpm
 
       - name: Install Syft
         uses: anchore/sbom-action/download-syft@v0
@@ -128,35 +123,125 @@ jobs:
           for artifact in \
             dist/boxd-linux-amd64.tar.gz \
             dist/boxd-linux-arm64.tar.gz \
-            dist/boxd-desktop-linux-amd64.deb \
-            dist/boxd-desktop-linux-arm64.deb \
-            dist/boxd-desktop-linux-amd64.rpm \
-            dist/boxd-desktop-linux-arm64.rpm \
-            dist/boxd-desktop-windows-amd64-portable.zip \
-            dist/nsis/boxd-desktop-windows-amd64-setup.exe; do
+            dist/boxd-linux-amd64 \
+            dist/boxd-linux-arm64; do
             test -s "${artifact}"
           done
           for artifact in \
             dist/boxd_linux_amd64_v1/boxd \
-            dist/boxd_linux_arm64_v8.0/boxd \
-            dist/boxd-desktop-linux_linux_amd64_v1/boxd-desktop \
-            dist/boxd-desktop-linux_linux_arm64_v8.0/boxd-desktop \
-            dist/boxd-desktop-darwin_darwin_amd64_v1/boxd-desktop \
-            dist/boxd-desktop-darwin_darwin_arm64_v8.0/boxd-desktop \
-            dist/boxd-desktop-windows_windows_amd64_v1/boxd-desktop.exe; do
+            dist/boxd_linux_arm64_v8.0/boxd; do
             test -s "${artifact}"
           done
           go version -m dist/boxd_linux_amd64_v1/boxd >/dev/null
           tar -tzf dist/boxd-linux-amd64.tar.gz | grep -q '/install.sh$'
-          unzip -l dist/boxd-desktop-windows-amd64-portable.zip | grep -q 'boxd-desktop.exe'
-          dpkg-deb --info dist/boxd-desktop-linux-amd64.deb >/dev/null
-          rpm -qip dist/boxd-desktop-linux-amd64.rpm >/dev/null
-          go run ./cmd/boxd-winres -verify dist/boxd-desktop-windows_windows_amd64_v1/boxd-desktop.exe
+
+  desktop:
+    name: MyGo desktop ${{ matrix.name }}
+    needs: test
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux and Windows
+            os: ubuntu-latest
+            platform: linux/amd64,linux/arm64,windows/amd64
+            install_nsis: true
+            kind: linux-windows
+          - name: macOS
+            os: macos-latest
+            platform: darwin/universal
+            install_nsis: false
+            kind: macos
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Install packaging tools
+        if: ${{ matrix.install_nsis }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y nsis rpm
+
+      - name: Prepare temporary update signing key
+        run: |
+          set -euo pipefail
+          keys="${RUNNER_TEMP}/mygo-ci-keys"
+          rm -rf -- "${keys}"
+          mkdir -p "${keys}"
+          go tool mygo keygen -o "${keys}"
+          public_key="$(tr -d '\r\n' < "${keys}/mygo-update.pub")"
+          jq --arg key "${public_key}" '.updates.publicKey = $key' mygo.json > mygo.json.tmp
+          mv mygo.json.tmp mygo.json
+          scripts/update-notes.sh 0.1.0-ci
+          {
+            echo "MYGO_UPDATER_PRIVATE_KEY=$(tr -d '\r\n' < "${keys}/mygo-update.key")"
+            echo "MYGO_LDFLAGS=-X github.com/xuthus5/boxd/internal/version.Version=0.1.0-ci -X github.com/xuthus5/boxd/internal/version.Commit=${GITHUB_SHA:0:12} -X github.com/xuthus5/boxd/internal/version.Date=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          } >> "${GITHUB_ENV}"
+
+      - name: Build desktop packages with MyGo
+        env:
+          GOFLAGS: -tags=with_utls,with_quic
+        run: go tool mygo build -platform "${{ matrix.platform }}" -version 0.1.0-ci
+
+      - name: Verify Linux and Windows packages
+        if: ${{ matrix.kind == 'linux-windows' }}
+        run: |
+          set -euo pipefail
+          dist="dist/desktop"
+          "${dist}/linux-amd64/boxd-desktop" -version | grep -q 'boxd 0.1.0-ci'
+          for artifact in \
+            "${dist}/linux-amd64/boxd-desktop-0.1.0-ci-linux-amd64.tar.gz" \
+            "${dist}/linux-arm64/boxd-desktop-0.1.0-ci-linux-arm64.tar.gz" \
+            "${dist}/linux-amd64/boxd-desktop_0.1.0~ci_amd64.deb" \
+            "${dist}/linux-arm64/boxd-desktop_0.1.0~ci_arm64.deb" \
+            "${dist}/linux-amd64/boxd-desktop-0.1.0~ci-1.x86_64.rpm" \
+            "${dist}/linux-arm64/boxd-desktop-0.1.0~ci-1.aarch64.rpm" \
+            "${dist}/linux-amd64/boxd-desktop-0.1.0-ci-linux-x86_64.AppImage" \
+            "${dist}/linux-arm64/boxd-desktop-0.1.0-ci-linux-arm64.AppImage" \
+            "${dist}/windows-amd64/BOXD.exe" \
+            "${dist}/windows-amd64/boxd-desktop-setup-0.1.0-ci-amd64.exe" \
+            "${dist}/windows-amd64/boxd-desktop-0.1.0-ci-windows-amd64.tar.gz"; do
+            test -s "${artifact}"
+          done
+          test -x "${dist}/linux-amd64/boxd-desktop-0.1.0-ci-linux-x86_64.AppImage"
+          tar -tzf "${dist}/linux-amd64/boxd-desktop-0.1.0-ci-linux-amd64.tar.gz" | grep -q 'boxd-desktop$'
+          tar -tzf "${dist}/windows-amd64/boxd-desktop-0.1.0-ci-windows-amd64.tar.gz" | grep -q 'BOXD.exe$'
+          test -s "${dist}/windows-amd64/install.ps1"
+          test -s "${dist}/linux-amd64/install.sh"
+          dpkg-deb --info "${dist}/linux-amd64/boxd-desktop_0.1.0~ci_amd64.deb" >/dev/null
+          rpm -qip "${dist}/linux-amd64/boxd-desktop-0.1.0~ci-1.x86_64.rpm" >/dev/null
+          jq -e '
+            .version == "0.1.0-ci" and
+            (.url | endswith("boxd-desktop-0.1.0-ci-linux-amd64.tar.gz")) and
+            (.signature | length > 0) and (.signature2 | length > 0) and
+            (.appImage.url | endswith("boxd-desktop-0.1.0-ci-linux-x86_64.AppImage")) and
+            .appImage.size > 0
+          ' "${dist}/linux-amd64/update-linux-amd64.json" >/dev/null
+          jq -e '
+            .version == "0.1.0-ci" and
+            (.url | endswith("boxd-desktop-0.1.0-ci-windows-amd64.tar.gz")) and
+            (.signature | length > 0) and (.signature2 | length > 0)
+          ' "${dist}/windows-amd64/update-windows-amd64.json" >/dev/null
+          (
+            cd "${dist}/linux-amd64"
+            sha256sum -c --ignore-missing ../SHA256SUMS
+          )
+          (
+            cd "${dist}/windows-amd64"
+            sha256sum -c --ignore-missing ../SHA256SUMS
+          )
           python3 - <<'PY'
           import pathlib
           import struct
 
-          binary = pathlib.Path("dist/boxd-desktop-windows_windows_amd64_v1/boxd-desktop.exe")
+          binary = pathlib.Path("dist/desktop/windows-amd64/BOXD.exe")
           data = binary.read_bytes()
           pe_offset = struct.unpack_from("<I", data, 0x3C)[0]
           subsystem = struct.unpack_from("<H", data, pe_offset + 24 + 68)[0]
@@ -164,6 +249,30 @@ jobs:
           if subsystem != 2:
               raise SystemExit("Windows desktop binary must use the GUI subsystem to avoid opening a console")
           PY
+
+      - name: Verify macOS packages
+        if: ${{ matrix.kind == 'macos' }}
+        run: |
+          set -euo pipefail
+          dist="dist/desktop/darwin-universal"
+          test -s "${dist}/boxd-desktop-0.1.0-ci.dmg"
+          test -s "${dist}/boxd-desktop-0.1.0-ci-darwin-universal.tar.gz"
+          test -s "${dist}/install.sh"
+          app="$(find "${dist}" -maxdepth 1 -type d -name '*.app' -print -quit)"
+          test -n "${app}"
+          codesign --verify --strict "${app}"
+          hdiutil verify "${dist}/boxd-desktop-0.1.0-ci.dmg" >/dev/null
+          tar -tzf "${dist}/boxd-desktop-0.1.0-ci-darwin-universal.tar.gz" | grep -q '\.app/Contents/MacOS/'
+          jq -e '
+            .version == "0.1.0-ci" and
+            (.url | endswith("boxd-desktop-0.1.0-ci-darwin-universal.tar.gz")) and
+            (.signature | length > 0) and (.signature2 | length > 0)
+          ' "${dist}/update-darwin-universal.json" >/dev/null
+          while read -r expected name; do
+            [[ -n "${expected}" && -f "${dist}/${name}" ]] || continue
+            actual="$(shasum -a 256 "${dist}/${name}" | awk '{print $1}')"
+            [[ "${actual}" == "${expected}" ]]
+          done < "${dist}/../SHA256SUMS"
 
   scripts:
     name: Validate deployment scripts
@@ -176,4 +285,4 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y shellcheck
 
       - name: Run ShellCheck
-        run: shellcheck deploy/*.sh scripts/*.sh packaging/linux/*.sh packaging/windows/*.sh e2e/*.sh
+        run: shellcheck deploy/*.sh scripts/*.sh e2e/*.sh

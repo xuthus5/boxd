@@ -5,7 +5,6 @@ project_name: boxd
 before:
   hooks:
     - go mod download
-    - go run ./cmd/boxd-winres -icon resources/icon.png -ico cmd/boxd-desktop/rsrc_windows_amd64.ico -arch amd64 -version "{{ .Version }}" -out cmd/boxd-desktop/rsrc_windows_amd64.syso
 
 builds:
   - id: boxd
@@ -29,76 +28,6 @@ builds:
       - -X github.com/xuthus5/boxd/internal/version.Commit={{ .ShortCommit }}
       - -X github.com/xuthus5/boxd/internal/version.Date={{ .CommitDate }}
     mod_timestamp: "{{ .CommitTimestamp }}"
-
-  - id: boxd-desktop-linux
-    main: ./cmd/boxd-desktop
-    binary: boxd-desktop
-    env:
-      - CGO_ENABLED=0
-    goos:
-      - linux
-    goarch:
-      - amd64
-      - arm64
-    flags:
-      - -trimpath
-    tags:
-      - with_utls
-      - with_quic
-    ldflags:
-      - -s -w
-      - -X github.com/xuthus5/boxd/internal/version.Version={{ .Version }}
-      - -X github.com/xuthus5/boxd/internal/version.Commit={{ .ShortCommit }}
-      - -X github.com/xuthus5/boxd/internal/version.Date={{ .CommitDate }}
-    mod_timestamp: "{{ .CommitTimestamp }}"
-
-  - id: boxd-desktop-darwin
-    main: ./cmd/boxd-desktop
-    binary: boxd-desktop
-    env:
-      - CGO_ENABLED=0
-    goos:
-      - darwin
-    goarch:
-      - amd64
-      - arm64
-    flags:
-      - -trimpath
-    tags:
-      - with_utls
-      - with_quic
-    ldflags:
-      - -s -w
-      - -X github.com/xuthus5/boxd/internal/version.Version={{ .Version }}
-      - -X github.com/xuthus5/boxd/internal/version.Commit={{ .ShortCommit }}
-      - -X github.com/xuthus5/boxd/internal/version.Date={{ .CommitDate }}
-    mod_timestamp: "{{ .CommitTimestamp }}"
-
-  - id: boxd-desktop-windows
-    main: ./cmd/boxd-desktop
-    binary: boxd-desktop
-    env:
-      - CGO_ENABLED=0
-    goos:
-      - windows
-    goarch:
-      - amd64
-    flags:
-      - -trimpath
-    tags:
-      - with_utls
-      - with_quic
-    ldflags:
-      - -s -w
-      - -H=windowsgui
-      - -X github.com/xuthus5/boxd/internal/version.Version={{ .Version }}
-      - -X github.com/xuthus5/boxd/internal/version.Commit={{ .ShortCommit }}
-      - -X github.com/xuthus5/boxd/internal/version.Date={{ .CommitDate }}
-    mod_timestamp: "{{ .CommitTimestamp }}"
-    hooks:
-      post:
-        - cmd: 'bash packaging/windows/build-nsis.sh "{{ .Path }}" "{{ .Version }}" "{{ .Arch }}"'
-          output: true
 
 archives:
   - id: headless-linux-tarball
@@ -138,81 +67,9 @@ archives:
       - binary
     name_template: "boxd-linux-{{ .Arch }}"
 
-  - id: desktop-linux-binary
-    ids:
-      - boxd-desktop-linux
-    formats:
-      - binary
-    name_template: "boxd-desktop-linux-{{ .Arch }}"
-
-  - id: desktop-darwin-binary
-    ids:
-      - boxd-desktop-darwin
-    formats:
-      - binary
-    name_template: "boxd-desktop-darwin-{{ .Arch }}"
-
-  - id: desktop-windows-binary
-    ids:
-      - boxd-desktop-windows
-    formats:
-      - binary
-    name_template: "boxd-desktop-windows-{{ .Arch }}"
-
-  - id: desktop-windows-portable
-    ids:
-      - boxd-desktop-windows
-    formats:
-      - zip
-    name_template: "boxd-desktop-windows-{{ .Arch }}-portable"
-    files:
-      - LICENSE
-      - NOTICE
-      - README.md
-
-nfpms:
-  - id: boxd-desktop-linux
-    ids:
-      - boxd-desktop-linux
-    package_name: boxd-desktop
-    file_name_template: "boxd-desktop-linux-{{ .Arch }}"
-    formats:
-      - deb
-      - rpm
-    bindir: /usr/bin
-    section: net
-    priority: optional
-    vendor: BOXD
-    homepage: https://github.com/xuthus5/boxd
-    maintainer: BOXD maintainers <maintainers@xuthus5.dev>
-    description: BOXD desktop control plane and sing-box data plane
-    license: Apache-2.0
-    contents:
-      - src: packaging/linux/boxd-desktop.desktop
-        dst: /usr/share/applications/boxd-desktop.desktop
-      - src: resources/icon.png
-        dst: /usr/share/icons/hicolor/256x256/apps/boxd-desktop.png
-      - src: LICENSE
-        dst: /usr/share/doc/boxd-desktop/LICENSE
-      - src: NOTICE
-        dst: /usr/share/doc/boxd-desktop/NOTICE
-      - src: README.md
-        dst: /usr/share/doc/boxd-desktop/README.md
-    scripts:
-      postinstall: packaging/linux/postinstall.sh
-    overrides:
-      deb:
-        dependencies:
-          - libcap2-bin
-      rpm:
-        dependencies:
-          - libcap
-
 checksum:
   name_template: checksums.txt
   algorithm: sha256
-  extra_files:
-    - glob: dist/nsis/*.exe
 
 changelog:
   sort: asc
@@ -241,11 +98,9 @@ release:
     name: boxd
   name_template: "BOXD {{ .Tag }}"
   draft: true
-  replace_existing_draft: true
+  use_existing_draft: true
   replace_existing_artifacts: true
   prerelease: auto
-  extra_files:
-    - glob: dist/nsis/*.exe
 
 dockers_v2:
   - id: boxd

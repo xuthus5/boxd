@@ -8,18 +8,69 @@ on:
 
 permissions:
   contents: write
+  packages: write
 
 concurrency:
   group: nightly-release
   cancel-in-progress: false
 
 jobs:
-  nightly:
-    name: Build and publish nightly
+  prepare:
+    name: Prepare nightly release
     runs-on: ubuntu-latest
-    env:
-      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Resolve immutable nightly version
+        id: version
+        run: |
+          set -euo pipefail
+          version="0.0.0-nightly.${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}"
+          {
+            echo "version=${version}"
+            echo "tag=v${version}"
+          } >> "${GITHUB_OUTPUT}"
+
+      - name: Create nightly draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="${{ steps.version.outputs.tag }}"
+          if gh release view "${tag}" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
+            exit 0
+          fi
+          gh release create "${tag}" --repo "${GITHUB_REPOSITORY}" \
+            --target "${GITHUB_SHA}" --draft --prerelease \
+            --title "BOXD ${tag}" \
+            --notes "Automated nightly build of ${GITHUB_SHA}."
+
+  desktop:
+    name: Nightly desktop ${{ matrix.name }}
+    needs: prepare
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux
+            os: ubuntu-latest
+            platform: linux/amd64,linux/arm64
+            install_nsis: false
+          - name: Windows
+            os: ubuntu-latest
+            platform: windows/amd64
+            install_nsis: true
+          - name: macOS
+            os: macos-latest
+            platform: darwin/universal
+            install_nsis: false
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -32,30 +83,120 @@ jobs:
           go-version-file: go.mod
           cache: true
 
-      - name: Install packaging tools
+      - name: Install NSIS
+        if: ${{ matrix.install_nsis }}
         run: |
           sudo apt-get update
-          sudo apt-get install -y file jq nsis rpm
+          sudo apt-get install -y nsis
+
+      - name: Prepare signed update notes and build metadata
+        run: |
+          set -euo pipefail
+          version="${{ needs.prepare.outputs.version }}"
+          scripts/update-notes.sh "${version}"
+          {
+            echo "MYGO_LDFLAGS=-X github.com/xuthus5/boxd/internal/version.Version=${version} -X github.com/xuthus5/boxd/internal/version.Commit=${GITHUB_SHA:0:12} -X github.com/xuthus5/boxd/internal/version.Date=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          } >> "${GITHUB_ENV}"
+
+      - name: Build and upload nightly with MyGo
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ github.token }}
+          MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
+          GOFLAGS: -tags=with_utls,with_quic
+        run: |
+          set -euo pipefail
+          if [[ -z "${MYGO_UPDATER_PRIVATE_KEY}" ]]; then
+            echo "MYGO_UPDATER_PRIVATE_KEY GitHub Actions secret is not configured" >&2
+            exit 1
+          fi
+          go tool mygo build \
+            -platform "${{ matrix.platform }}" \
+            -version "${{ needs.prepare.outputs.tag }}" \
+            -upload
+
+  server:
+    name: Nightly headless server and containers
+    needs: prepare
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GITHUB_TOKEN: ${{ github.token }}
+      GORELEASER_CURRENT_TAG: ${{ needs.prepare.outputs.tag }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Fetch nightly tag and check out its commit
+        run: |
+          git fetch --force --tags origin
+          git tag --force "${GORELEASER_CURRENT_TAG}" "${GITHUB_SHA}"
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v4
+        with:
+          platforms: arm64
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Install Syft
         uses: anchore/sbom-action/download-syft@v0
 
-      - name: Build nightly snapshot
+      - name: Validate GoReleaser configuration
         uses: goreleaser/goreleaser-action@v7
         with:
           distribution: goreleaser
           version: v2.20.3
-          args: release --snapshot --clean
+          args: check
+
+      - name: Build and publish nightly server release
+        uses: goreleaser/goreleaser-action@v7
+        with:
+          distribution: goreleaser
+          version: v2.20.3
+          args: release --clean
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Update nightly tag
-        run: |
-          set -euo pipefail
-          git tag -f nightly "${GITHUB_SHA}"
-          git push origin refs/tags/nightly --force
+  finalize:
+    name: Publish nightly release
+    needs:
+      - prepare
+      - desktop
+      - server
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
-      - name: Finalize nightly release
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Finalize nightly release notes
         env:
-          VERSION: 0.0.0-nightly.${{ github.run_number }}
-        run: bash scripts/finalize-release.sh nightly nightly dist
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: bash scripts/finalize-release.sh nightly "${{ needs.prepare.outputs.tag }}"

@@ -25,13 +25,14 @@ not approved until every required item is complete.
 - All Playwright projects pass: desktop Chromium, Firefox, WebKit, and mobile
   Chromium.
 - The accessibility scan reports no serious or critical violations.
-- `goreleaser check` accepts the release configuration.
-- `goreleaser release --snapshot --clean` produces the Linux server binaries and
-  tarballs, Linux desktop deb/rpm packages, macOS binaries, Windows raw binary,
-  portable ZIP, NSIS installer, checksums, and multi-architecture images.
+- `goreleaser check` accepts the server-only release configuration.
+- `goreleaser release --snapshot --clean` produces the Linux server binaries,
+  server tarballs, checksums, and multi-architecture images.
+- The CI MyGo desktop matrix builds signed-update packages with an ephemeral
+  update key for Linux `amd64`/`arm64`, Windows `amd64`, and macOS universal,
+  and verifies `SHA256SUMS`, update manifests, deb/rpm payloads, the Windows
+  installer/PE GUI subsystem, and macOS signing/disk-image integrity.
 - The Linux desktop window passes the Xvfb/MyGo automation smoke check.
-- The Windows desktop binary is verified as a GUI-subsystem executable, so it
-  does not open a console window.
 - `go test ./internal/releasenotes/... ./cmd/release-notes/...` passes.
 
 ## 3. Manual product acceptance
@@ -53,13 +54,15 @@ not approved until every required item is complete.
 ## 4. Deployment verification
 
 - Verify the binary starts from a clean directory.
-- Verify the Windows installer creates desktop and Start menu shortcuts with the
-  BOXD icon, and that Apps & features shows the same embedded icon.
+- Verify the Windows installer creates Start menu shortcuts with the BOXD icon,
+  and that Apps & features shows the same embedded icon.
 - Verify the systemd package installs, starts, restarts, and uninstalls.
 - Verify the uninstall default preserves data and `--purge` is explicit.
 - Verify the container health check, volume persistence, and TUN guidance.
 - Verify upgrade from the previous release uses SQLite migrations without data
   loss.
+- Verify Linux `install.sh` and AppImage installs can self-update with a signed
+  update, while deb/rpm installs remain managed by the system package manager.
 
 ## 5. Security and compliance
 
@@ -71,18 +74,23 @@ not approved until every required item is complete.
 - Confirm `LICENSE`, `NOTICE`, `SECURITY.md`, and `CHANGELOG.md` are included.
 - Confirm release checksums and the release manifest are generated and
   published.
+- Confirm the repository secret `MYGO_UPDATER_PRIVATE_KEY` matches the public
+  key committed in `mygo.json`; never commit the private key.
 
 ## 6. Publishing
 
 - Create and push the version tag from a reviewed commit.
-- Wait for the release workflow to create the GoReleaser Draft Release.
-- Confirm `scripts/finalize-release.sh` validates every attached asset through
-  the authenticated asset API while the release is still a draft, writes
-  `boxd-manifest.json` and `checksums.txt`, and only then publishes.
-- Verify GitHub Release assets, checksums, manifest, and GHCR tags.
-- Verify Linux deb/rpm, Windows NSIS/portable ZIP, Linux/macOS/Windows desktop
-  binaries, and Linux server tarballs are attached and categorized in the
-  release note.
+- Wait for the release workflow to create the draft release. Its MyGo matrix
+  uploads signed desktop packages and update files, while GoReleaser uploads
+  headless server artifacts and publishes GHCR images.
+- Confirm `scripts/finalize-release.sh` downloads all attached assets, verifies
+  MyGo `SHA256SUMS`, writes `boxd-manifest.json` and `checksums.txt`, validates
+  every asset through the authenticated API, and only then publishes.
+- Verify GitHub Release assets, `SHA256SUMS`, `boxd-manifest.json`,
+  `checksums.txt`, `update-*.json`, and GHCR tags.
+- Verify Linux archives/deb/rpm/AppImage, Windows installer/archive,
+  macOS DMG/update archive, install scripts, Linux server tarballs, and signed
+  update manifests are attached and categorized in the release note.
 - Verify the release note contains quick downloads, complete downloads, full
   SHA-256 values, installation commands, and known limitations.
 - Verify the documented installation commands against the published assets.
@@ -91,6 +99,10 @@ not approved until every required item is complete.
 ## 7. Post-release
 
 - Monitor CI and issue reports for regressions.
-- Confirm the nightly workflow updates the single `nightly` release with a newer build from `main`, and does not leave `untagged-*` nightly releases behind.
+- Confirm each nightly run publishes an immutable prerelease tag
+  `v0.0.0-nightly.<run>.<attempt>` with a newer build from `main`; do not
+  overwrite or delete earlier nightly releases.
+- Confirm Nightly builds accept prerelease updates while stable builds ignore
+  them and the repository's latest stable release remains unchanged.
 - Record any follow-up work in the next milestone rather than silently
   extending the released scope.
