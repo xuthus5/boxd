@@ -25,19 +25,40 @@ if grep -Fq "## [${version}]" "$source"; then
     }
   ' "$source" >"$output"
 else
-  awk -v version="$version" -v released_at="$released_at" '
-    /^## \[Unreleased\]/ {
-      found = 1
-      print "## [" version "] - " released_at
-      next
-    }
-    found && /^## / { exit }
-    found { print }
-    END {
-      if (!found) {
-        print "CHANGELOG.md has no Unreleased section" > "/dev/stderr"
-        exit 1
+  section_body() {
+    awk -v heading="$1" '
+      index($0, heading) == 1 {
+        found = 1
+        next
       }
-    }
-  ' "$source" >"$output"
+      found && /^## / { exit }
+      found { print }
+    ' "$source"
+  }
+  body="$(section_body "## [Unreleased]")"
+  if [[ -z "$(printf '%s' "$body" | tr -d '[:space:]')" ]]; then
+    fallback="$(awk '
+      /^## \[Unreleased\]/ {
+        unreleased = 1
+        next
+      }
+      unreleased && /^## \[/ {
+        print
+        exit
+      }
+    ' "$source")"
+    if [[ -z "$fallback" ]]; then
+      echo "CHANGELOG.md has no notes for ${version}" >&2
+      exit 1
+    fi
+    body="$(section_body "$fallback")"
+  fi
+  if [[ -z "$(printf '%s' "$body" | tr -d '[:space:]')" ]]; then
+    echo "CHANGELOG.md has no notes for ${version}" >&2
+    exit 1
+  fi
+  {
+    printf '## [%s] - %s\n\n' "$version" "$released_at"
+    printf '%s\n' "$body"
+  } >"$output"
 fi
