@@ -133,7 +133,7 @@ jobs:
             test -s "${artifact}"
           done
           go version -m dist/boxd_linux_amd64_v1/boxd >/dev/null
-          tar -tzf dist/boxd-linux-amd64.tar.gz | grep -q '/install.sh$'
+          tar -tzf dist/boxd-linux-amd64.tar.gz | grep '/install.sh$' >/dev/null
 
   desktop:
     name: MyGo desktop ${{ matrix.name }}
@@ -195,7 +195,7 @@ jobs:
         run: |
           set -euo pipefail
           dist="dist/desktop"
-          "${dist}/linux-amd64/boxd-desktop" -version | grep -q 'boxd 0.1.0-ci'
+          "${dist}/linux-amd64/boxd-desktop" -version | grep 'boxd 0.1.0-ci' >/dev/null
           for artifact in \
             "${dist}/linux-amd64/boxd-desktop-0.1.0-ci-linux-amd64.tar.gz" \
             "${dist}/linux-arm64/boxd-desktop-0.1.0-ci-linux-arm64.tar.gz" \
@@ -211,8 +211,8 @@ jobs:
             test -s "${artifact}"
           done
           test -x "${dist}/linux-amd64/boxd-desktop-0.1.0-ci-linux-x86_64.AppImage"
-          tar -tzf "${dist}/linux-amd64/boxd-desktop-0.1.0-ci-linux-amd64.tar.gz" | grep -q 'boxd-desktop$'
-          tar -tzf "${dist}/windows-amd64/boxd-desktop-0.1.0-ci-windows-amd64.tar.gz" | grep -q 'BOXD.exe$'
+          tar -tzf "${dist}/linux-amd64/boxd-desktop-0.1.0-ci-linux-amd64.tar.gz" | grep 'boxd-desktop$' >/dev/null
+          tar -tzf "${dist}/windows-amd64/boxd-desktop-0.1.0-ci-windows-amd64.tar.gz" | grep 'BOXD.exe$' >/dev/null
           test -s "${dist}/windows-amd64/install.ps1"
           test -s "${dist}/linux-amd64/install.sh"
           dpkg-deb --info "${dist}/linux-amd64/boxd-desktop_0.1.0~ci_amd64.deb" >/dev/null
@@ -262,7 +262,7 @@ jobs:
           test -n "${app}"
           codesign --verify --strict "${app}"
           hdiutil verify "${dist}/boxd-desktop-0.1.0-ci.dmg" >/dev/null
-          tar -tzf "${dist}/boxd-desktop-0.1.0-ci-darwin-universal.tar.gz" | grep -q '\.app/Contents/MacOS/'
+          tar -tzf "${dist}/boxd-desktop-0.1.0-ci-darwin-universal.tar.gz" | grep '\.app/Contents/MacOS/' >/dev/null
           jq -e '
             .version == "0.1.0-ci" and
             (.url | endswith("boxd-desktop-0.1.0-ci-darwin-universal.tar.gz")) and
