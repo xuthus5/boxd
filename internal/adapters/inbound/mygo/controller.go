@@ -586,6 +586,9 @@ func (c *Controller) expireNotice() {
 
 func (c *Controller) toggleTheme() {
 	c.dark = !c.dark
+	if c.window != nil && !c.window.IsDestroyed() {
+		_ = c.window.SetBackgroundColor(windowBackgroundColor(c.dark))
+	}
 	if c.options.OnThemeChange != nil {
 		if err := c.options.OnThemeChange(c.dark); err != nil {
 			c.setNotice("主题偏好保存失败："+err.Error(), true)

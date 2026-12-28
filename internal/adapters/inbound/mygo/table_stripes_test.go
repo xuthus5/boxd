@@ -110,6 +110,34 @@ func TestDesktopTablesUseAlternatingRowBackgrounds(t *testing.T) {
 			},
 		},
 		{
+			name:     "route rules",
+			page:     pageRoutes,
+			rowTexts: []string{"Private domains", "Zulu rule"},
+			setup: func(controller *Controller) {
+				controller.snapshot.Routes.Rules = append(controller.snapshot.Routes.Rules, control.RouteRule{
+					ID: "rule-2", Name: "Zulu rule", Action: control.RouteActionReject,
+				})
+			},
+		},
+		{
+			name:     "route layers",
+			page:     pageRoutes,
+			rowTexts: []string{"私网直连", "广告与追踪拦截"},
+			setup: func(controller *Controller) {
+				controller.snapshot.Routes.Layers = control.DefaultRouteLayers()
+			},
+		},
+		{
+			name:     "DNS rules",
+			page:     pageDNS,
+			rowTexts: []string{"Domestic queries", "Zulu DNS"},
+			setup: func(controller *Controller) {
+				controller.snapshot.DNS.Rules = append(controller.snapshot.DNS.Rules, control.DNSRule{
+					ID: "dns-rule-2", Name: "Zulu DNS", Action: control.DNSRuleActionReject,
+				})
+			},
+		},
+		{
 			name:     "inbound management",
 			page:     pageSettings,
 			rowTexts: []string{"Mixed", "TUN"},

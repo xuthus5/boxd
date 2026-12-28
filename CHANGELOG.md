@@ -6,6 +6,32 @@ uses [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) conventions.
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-28
+
+### Changed
+
+- Unified every native desktop sidebar icon on the same Lucide 24px stroke grid
+  with matching visual bounds and clearer meanings for overview, subscriptions,
+  nodes, egress orchestration, routing, DNS, rule sets, logs, connections,
+  terminal, settings, and about.
+- Standardized the desktop light and dark palettes: semantic badges now use
+  matching soft backgrounds and readable text tones, weak text contrast was
+  improved, and window chrome follows the active theme.
+- Applied the same alternating table row treatment to route rules, policy
+  layers, and DNS rules as the other desktop lists, while retaining spacious
+  row spacing.
+- Updated all semantic pill colors: direct actions use success green, reject
+  actions use danger red, and egress/route actions use the brand accent.
+
+### Fixed
+
+- Fixed the incomplete settings gear and replaced the circular-arrows
+  connections icon with a consistent activity pulse.
+- Fixed strategy-group and proxy-chain editor pickers using an unrelated blue
+  surface; dialog lists now share the dialog surface and border system.
+- Fixed neutral row action buttons disappearing on alternating row
+  backgrounds and kept validation errors visually distinct from warnings.
+
 ## [0.1.0] - 2026-12-27
 
 ### Added

@@ -95,7 +95,7 @@ func (c *Controller) terminalFamilyTabs(access control.TerminalAccess) {
 			if selected {
 				button.Style(s.Background(p.AccentSoft), s.BorderWidth(1), s.BorderColor(p.Accent.Alpha(0.2)), s.TextColor(p.Accent))
 			} else {
-				button.Style(s.Background(p.SurfaceAlt), s.BorderWidth(1), s.BorderColor(p.BorderSoft), s.TextColor(p.TextMuted))
+				button.Style(s.Background(p.SurfaceAlt), s.BorderWidth(1), s.BorderColor(p.Border), s.TextColor(p.TextMuted))
 			}
 			button.Children(func() {
 				tone := p.TextFaint

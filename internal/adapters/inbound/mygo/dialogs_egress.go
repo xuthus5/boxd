@@ -120,7 +120,7 @@ func (c *Controller) groupAvailableNodes(d *groupDraft) {
 			}
 			// TODO(mygo 1.0): .Background(p.SurfaceAlt) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			// TODO(mygo 1.0): .Border(p.BorderSoft) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderWidth(func() … {…}), s.BorderColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			ui.Column().Style(s.Width(s.Fill), s.Height(196), s.Background(p.SurfaceAlt), s.BorderWidth(1), s.BorderColor(p.Border), s.Radius(10), s.Padding(16), s.Gap(5), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Height(196), s.Background(p.Surface), s.BorderWidth(1), s.BorderColor(p.Border), s.Radius(10), s.Padding(16), s.Gap(5), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 				// TODO(mygo 1.0): .TextColor(p.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Text(title).Style(s.FontSize(12), s.FontWeight(600), s.TextColor(p.TextMuted))
 				// TODO(mygo 1.0): .TextColor(p.TextFaint) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
@@ -142,7 +142,7 @@ func (c *Controller) groupAvailableNodes(d *groupDraft) {
 						c.invalidate()
 					})
 				})
-			}).Style(s.Width(s.Fill), s.Height(196), s.Padding(3), s.Background(p.SurfaceAlt), s.BorderWidth(1), s.BorderColor(p.Border), s.Radius(10))
+			}).Style(s.Width(s.Fill), s.Height(196), s.Padding(3), s.Background(p.Surface), s.BorderWidth(1), s.BorderColor(p.Border), s.Radius(10))
 		}
 		button := c.labeledAction(iconPlus, "添加全部筛选节点", false)
 		if len(nodes) == 0 {
@@ -174,7 +174,7 @@ func (c *Controller) groupSelectedMembers(d *groupDraft) {
 		if len(d.Members) == 0 {
 			// TODO(mygo 1.0): .Background(p.SurfaceAlt) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			// TODO(mygo 1.0): .Border(p.BorderSoft) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderWidth(func() … {…}), s.BorderColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			ui.Column().Style(s.Width(s.Fill), s.Height(225), s.Background(p.SurfaceAlt), s.BorderWidth(1), s.BorderColor(p.Border), s.Radius(10), s.Padding(16), s.Gap(5), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Height(225), s.Background(p.Surface), s.BorderWidth(1), s.BorderColor(p.Border), s.Radius(10), s.Padding(16), s.Gap(5), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 				// TODO(mygo 1.0): .TextColor(p.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Text("还没有成员").Style(s.FontSize(12), s.FontWeight(600), s.TextColor(p.TextMuted))
 				// TODO(mygo 1.0): .TextColor(p.TextFaint) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
@@ -226,7 +226,7 @@ func (c *Controller) groupSelectedMembers(d *groupDraft) {
 						c.invalidate()
 					})
 				})
-			}).Style(s.Width(s.Fill), s.Height(196), s.Padding(3), s.Background(p.SurfaceAlt), s.BorderWidth(1), s.BorderColor(p.Border), s.Radius(10))
+			}).Style(s.Width(s.Fill), s.Height(196), s.Padding(3), s.Background(p.Surface), s.BorderWidth(1), s.BorderColor(p.Border), s.Radius(10))
 		}
 		clear := c.labeledAction(iconTrash, "清空成员", false)
 		if len(d.Members) == 0 {
@@ -295,7 +295,7 @@ func (c *Controller) chainResourcePicker(d *chainDraft) {
 			// TODO(mygo 1.0): .Border(p.BorderSoft) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderWidth(func() … {…}), s.BorderColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			rowList(rowsOf(nodes).RowHeight(44).Label(func(row int) string { return nodes[row].Name }), func(row int) {
 				c.chainPickRow(nodes[row], d)
-			}).Style(s.Width(s.Fill), s.Height(112), s.Padding(3), s.Background(p.SurfaceAlt), s.BorderWidth(1), s.BorderColor(p.BorderSoft), s.Radius(10))
+			}).Style(s.Width(s.Fill), s.Height(112), s.Padding(3), s.Background(p.Surface), s.BorderWidth(1), s.BorderColor(p.Border), s.Radius(10))
 		}
 		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if !full && len(groups) > 0 {
@@ -308,7 +308,7 @@ func (c *Controller) chainResourcePicker(d *chainDraft) {
 			// TODO(mygo 1.0): .Border(p.BorderSoft) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderWidth(func() … {…}), s.BorderColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			rowList(rowsOf(groups).RowHeight(44).Label(func(row int) string { return groups[row].Name }), func(row int) {
 				c.chainPickRow(groups[row], d)
-			}).Style(s.Width(s.Fill), s.Height(100), s.Padding(3), s.Background(p.SurfaceAlt), s.BorderWidth(1), s.BorderColor(p.BorderSoft), s.Radius(10))
+			}).Style(s.Width(s.Fill), s.Height(100), s.Padding(3), s.Background(p.Surface), s.BorderWidth(1), s.BorderColor(p.Border), s.Radius(10))
 		}
 		if full {
 			c.emptyHint("链路最多 4 个跳点", "移除已有跳点后才能继续添加。", 210)
@@ -383,7 +383,7 @@ func (c *Controller) chainPathEditor(d *chainDraft) {
 					ui.Column().Style(s.Grow(1), s.Basis(0), s.Gap(2)).Children(func() {
 						ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
 							ui.Text(name).Style(s.FontSize(12), s.FontWeight(600), s.SingleLine(true)).Tooltip(name)
-							c.smallPill(hopKindLabel(hop.Kind), p.Sky, p.SurfaceAlt)
+							c.smallPill(hopKindLabel(hop.Kind), p.SkyText, p.SkySoft)
 						})
 						// TODO(mygo 1.0): .TextColor(p.TextFaint) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 						ui.Text(detail).Style(s.FontSize(10.5), s.TextColor(p.TextFaint), s.SingleLine(true)).Tooltip(detail)
@@ -401,7 +401,7 @@ func (c *Controller) chainPathEditor(d *chainDraft) {
 						c.invalidate()
 					})
 				})
-			}).Style(s.Width(s.Fill), s.Height(220), s.Padding(3), s.Background(p.SurfaceAlt), s.BorderWidth(1), s.BorderColor(p.BorderSoft), s.Radius(10))
+			}).Style(s.Width(s.Fill), s.Height(220), s.Padding(3), s.Background(p.Surface), s.BorderWidth(1), s.BorderColor(p.Border), s.Radius(10))
 		}
 		ui.Row().Style(s.Width(s.Fill), s.Gap(7), s.Align(s.Center)).Children(func() {
 			// TODO(mygo 1.0): .Background(p.Success) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
@@ -416,7 +416,7 @@ func (c *Controller) emptyHint(title, hint string, height float32) {
 	p := c.colors()
 	// TODO(mygo 1.0): .Background(p.SurfaceAlt) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	// TODO(mygo 1.0): .Border(p.BorderSoft) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderWidth(func() … {…}), s.BorderColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	ui.Column().Style(s.Width(s.Fill), s.Height(height), s.Background(p.SurfaceAlt), s.BorderWidth(1), s.BorderColor(p.BorderSoft), s.Radius(10), s.Padding(16), s.Gap(5), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+	ui.Column().Style(s.Width(s.Fill), s.Height(height), s.Background(p.Surface), s.BorderWidth(1), s.BorderColor(p.Border), s.Radius(10), s.Padding(16), s.Gap(5), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 		// TODO(mygo 1.0): .TextColor(p.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Text(title).Style(s.FontSize(12), s.FontWeight(600), s.TextColor(p.TextMuted))
 		// TODO(mygo 1.0): .TextColor(p.TextFaint) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
@@ -429,16 +429,20 @@ func (c *Controller) egressIssues(issues, warnings []string) {
 		return
 	}
 	p := c.colors()
-	// TODO(mygo 1.0): .Background(p.WarningSoft) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	// TODO(mygo 1.0): .Border(p.Warning.Alpha(0.25)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderWidth(func() … {…}), s.BorderColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	ui.Column().Style(s.Width(s.Fill), s.Gap(4), s.Padding(9, 11), s.Radius(10), s.Background(p.WarningSoft), s.BorderWidth(1), s.BorderColor(p.Warning.Alpha(0.25))).Children(func() {
-		for _, issue := range issues {
-			// TODO(mygo 1.0): .TextColor(p.Danger) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			ui.Text("• "+issue).Style(s.FontSize(11), s.TextColor(p.Danger), s.LineHeight(1.45))
+	ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+		if len(issues) > 0 {
+			egressIssueNotice(issues, p.Danger, p.DangerSoft)
 		}
-		for _, warning := range warnings {
-			// TODO(mygo 1.0): .TextColor(p.Warning) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			ui.Text("• "+warning).Style(s.FontSize(11), s.TextColor(p.Warning), s.LineHeight(1.45))
+		if len(warnings) > 0 {
+			egressIssueNotice(warnings, p.Warning, p.WarningSoft)
+		}
+	})
+}
+
+func egressIssueNotice(messages []string, tone, fill s.Color) {
+	ui.Column().Style(s.Width(s.Fill), s.Gap(4), s.Padding(9, 11), s.Radius(10), s.Background(fill), s.BorderWidth(1), s.BorderColor(tone.Alpha(0.25))).Children(func() {
+		for _, message := range messages {
+			ui.Text("• "+message).Style(s.FontSize(11), s.TextColor(tone), s.LineHeight(1.45))
 		}
 	})
 }

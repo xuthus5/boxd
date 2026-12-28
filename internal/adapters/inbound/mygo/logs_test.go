@@ -161,8 +161,8 @@ func TestLogLevelColorsUseSemanticTones(t *testing.T) {
 		want  s.Color
 	}{
 		{level: "trace", want: p.TextFaint},
-		{level: "debug", want: p.Violet},
-		{level: "info", want: p.Sky},
+		{level: "debug", want: p.VioletText},
+		{level: "info", want: p.SkyText},
 		{level: "warn", want: p.Warning},
 		{level: "warning", want: p.Warning},
 		{level: "error", want: p.Danger},

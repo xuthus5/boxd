@@ -169,7 +169,7 @@ func (c *Controller) editorFields() {
 			ui.TextInput(stringSignal(&e.name)).AutoFocus().Label("名称")
 		})
 		ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(12)).Children(func() {
-			c.smallPill(inboundKindLabel(e.inboundKind), c.colors().Sky, c.colors().SurfaceAlt)
+			c.smallPill(inboundKindLabel(e.inboundKind), c.colors().SkyText, c.colors().SkySoft)
 			ui.Column().Style(style.Grow(1)).Children(func() {
 				// TODO(mygo 1.0): .TextColor(c.colors().TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Text(inboundKindHint(e.inboundKind)).Style(style.FontSize(11), style.TextColor(c.colors().TextMuted), style.SingleLine(true))

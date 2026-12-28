@@ -539,7 +539,7 @@ func (c *Controller) overviewConnections() {
 		for _, conn := range conns[:min(6, len(conns))] {
 			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10)).Children(func() {
 				// TODO(mygo 1.0): .TextColor(p.Sky) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-				ui.Text(conn.Network).Style(s.FontSize(9.5), s.FontWeight(650), s.TextColor(p.Sky), s.Width(40), s.SingleLine(true))
+				ui.Text(conn.Network).Style(s.FontSize(9.5), s.FontWeight(650), s.TextColor(p.SkyText), s.Width(40), s.SingleLine(true))
 				ui.Column().Style(s.Grow(1), s.Gap(1)).Children(func() {
 					ui.Text(conn.Target).Style(s.FontSize(11.5), s.Font("monospace"), s.SingleLine(true)).Tooltip(conn.Target)
 					// TODO(mygo 1.0): .TextColor(p.TextFaint) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
@@ -644,7 +644,7 @@ func (c *Controller) subscriptionsPage() {
 						if sub.Enabled {
 							return p.SuccessSoft
 						}
-						return p.SurfaceAlt
+						return p.SurfaceHover
 					}())
 				case 6:
 					ui.Row().Style(s.Gap(4)).Children(func() {
@@ -722,7 +722,7 @@ func (c *Controller) nodesPage() {
 				case 0:
 					ui.Text(node.Name).Style(s.FontSize(12.5), s.FontWeight(600), s.SingleLine(true)).Tooltip(node.Name)
 				case 1:
-					c.smallPill(protocolLabel(node.Protocol), p.Sky, p.SurfaceAlt)
+					c.smallPill(protocolLabel(node.Protocol), p.SkyText, p.SkySoft)
 				case 2:
 					tableMonoCell(node.Server, p.TextMuted)
 				case 3:
@@ -853,7 +853,7 @@ func kernelRuntimeLabel(snapshot snapshot) string {
 
 func (c *Controller) version() string {
 	if c.runtime == nil || c.runtime.Version == "" {
-		return "0.1.0"
+		return "0.1.1"
 	}
 	return c.runtime.Version
 }

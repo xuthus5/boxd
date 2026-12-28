@@ -2,7 +2,7 @@
 
 FROM gcr.io/distroless/static-debian12:latest
 
-ARG VERSION=0.1.0
+ARG VERSION=0.1.1
 ARG COMMIT=unknown
 ARG BUILD_DATE=unknown
 ARG TARGETPLATFORM

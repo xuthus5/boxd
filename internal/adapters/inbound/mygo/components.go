@@ -76,7 +76,7 @@ func (c *Controller) iconAction(icon *ui.SVG, label string, danger bool) ui.Elem
 	} else {
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
-		button.Tooltip(label).Style(s.TextColor(p.TextMuted), s.Background(p.SurfaceAlt))
+		button.Tooltip(label).Style(s.TextColor(p.TextMuted), s.Background(p.SurfaceHover))
 	}
 	return button.Children(func() {
 		// TODO(mygo 1.0): .TextColor(func() s.Color { if danger { return p.Danger } return p.TextMuted }()) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
@@ -228,11 +228,7 @@ func (c *Controller) spaciousTableHeightForRows(rows int) float32 {
 func (c *Controller) styleSpaciousTable(tb *ui.TableElement[rowKey, int], rows int) *ui.TableElement[rowKey, int] {
 	p := c.colors()
 	tb.RowHeight(spaciousTableRowHeight)
-	tb.RoundRows()
-	tb.Rows.RowStyle(s.Of(
-		s.Background(p.SurfaceAlt),
-		s.Hover(s.Background(p.SurfaceHover)),
-	))
+	tb.Rows.RowStyle(s.Of(s.Hover(s.Background(p.SurfaceHover))))
 	tb.Rows.Style(s.Gap(spaciousTableRowGap))
 	return tb.Style(s.Height(c.spaciousTableHeightForRows(rows)))
 }
@@ -335,9 +331,9 @@ func logLevelColor(p palette, level string) s.Color {
 	case "trace":
 		return p.TextFaint
 	case "debug":
-		return p.Violet
+		return p.VioletText
 	case "info":
-		return p.Sky
+		return p.SkyText
 	case "warn", "warning":
 		return p.Warning
 	case "error", "fatal", "panic":

@@ -45,7 +45,8 @@ func (c *Controller) egressPage() {
 					case 0:
 						ui.Text(group.Name).Style(style.FontSize(12.5), style.FontWeight(600), style.SingleLine(true)).Tooltip(group.Name)
 					case 1:
-						c.smallPill(groupKindLabel(string(group.Kind)), p.Violet, p.SurfaceAlt)
+						tone, fill := groupKindPillColors(p, string(group.Kind))
+						c.smallPill(groupKindLabel(string(group.Kind)), tone, fill)
 					case 2:
 						names := make([]string, 0, len(group.Members))
 						for _, id := range group.Members {
@@ -185,13 +186,13 @@ func (c *Controller) routesPage() {
 				{Title: "状态", Width: statusWidth},
 				{Title: "操作", Width: operationWidth, Fixed: true},
 			}
-			c.styleSpaciousTable(rowTable(tableOf(rules, cols), func(row, col int) {
+			c.styleSpaciousTable(stripedRowTable(tableOf(rules, cols), c.stripedRowBackground, func(row, col int) {
 				rule := rules[row]
 				switch col {
 				case 0:
 					ui.Row().Style(style.Gap(2)).Children(func() {
 						// TODO(mygo 1.0): .Background(p.SurfaceAlt) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-						up := ui.ButtonBase().Label("上移规则").Style(style.Width(24), style.Height(24), style.Radius(6), style.Padding(0), style.Background(p.SurfaceAlt))
+						up := ui.ButtonBase().Label("上移规则").Style(style.Width(24), style.Height(24), style.Radius(6), style.Padding(0), style.Background(p.SurfaceHover))
 						up.Children(func() {
 							// TODO(mygo 1.0): .TextColor(p.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 							ui.Icon(iconChevronUp).Style(style.FontSize(12), style.TextColor(p.TextMuted))
@@ -200,7 +201,7 @@ func (c *Controller) routesPage() {
 							c.moveRule(rule.ID, -1)
 						})
 						// TODO(mygo 1.0): .Background(p.SurfaceAlt) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-						down := ui.ButtonBase().Label("下移规则").Style(style.Width(24), style.Height(24), style.Radius(6), style.Padding(0), style.Background(p.SurfaceAlt))
+						down := ui.ButtonBase().Label("下移规则").Style(style.Width(24), style.Height(24), style.Radius(6), style.Padding(0), style.Background(p.SurfaceHover))
 						down.Children(func() {
 							// TODO(mygo 1.0): .TextColor(p.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 							ui.Icon(iconChevronDown).Style(style.FontSize(12), style.TextColor(p.TextMuted))
@@ -216,7 +217,8 @@ func (c *Controller) routesPage() {
 					// TODO(mygo 1.0): .TextColor(p.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 					ui.Text(text).Style(style.FontSize(11.5), style.TextColor(p.TextMuted), style.SingleLine(true)).Tooltip(text)
 				case 3:
-					c.smallPill(routeActionLabel(string(rule.Action)), p.Sky, p.SurfaceAlt)
+					tone, fill := routeActionPillColors(p, string(rule.Action))
+					c.smallPill(routeActionLabel(string(rule.Action)), tone, fill)
 				case 4:
 					// TODO(mygo 1.0): .TextColor(p.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 					ui.Text(labelForEgress(rule.Egress, c.snapshot)).Style(style.FontSize(11.5), style.TextColor(p.TextMuted), style.SingleLine(true))
@@ -228,7 +230,7 @@ func (c *Controller) routesPage() {
 						return p.Success
 					}(), func() style.Color {
 						if rule.Disabled {
-							return p.SurfaceAlt
+							return p.SurfaceHover
 						}
 						return p.SuccessSoft
 					}())
@@ -271,7 +273,7 @@ func (c *Controller) dnsPage() {
 					})
 				})
 				ui.Box().Style(style.Grow(1))
-				c.smallPill(fmt.Sprintf("%d / 3 个槽位启用", dnsEnabledCount(c.snapshot.DNS)), p.TextMuted, p.SurfaceAlt)
+				c.smallPill(fmt.Sprintf("%d / 3 个槽位启用", dnsEnabledCount(c.snapshot.DNS)), p.TextMuted, p.SurfaceHover)
 			})
 			c.sectionDivider()
 			c.sectionHeader("解析槽位", "每类场景独立维护协议、地址与出口策略", nil)
@@ -350,16 +352,16 @@ func (c *Controller) dnsSlotBlock(slot, title, hint string, server control.DNSSe
 				if server.Enabled {
 					return p.SuccessSoft
 				}
-				return p.SurfaceAlt
+				return p.SurfaceHover
 			}())
 		})
 		// TODO(mygo 1.0): .TextColor(p.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Text(valueOrDash(server.Address)).Style(style.FontSize(12), style.Font("monospace"), style.TextColor(p.TextMuted), style.SingleLine(true)).Tooltip(server.Address)
 		ui.Row().Style(style.Gap(6)).Children(func() {
-			c.smallPill(strings.ToUpper(string(server.Protocol)), p.Sky, p.SurfaceAlt)
-			c.smallPill(dnsDetourLabel(server.Detour), p.TextMuted, p.SurfaceAlt)
+			c.smallPill(strings.ToUpper(string(server.Protocol)), p.SkyText, p.SkySoft)
+			c.smallPill(dnsDetourLabel(server.Detour), p.TextMuted, p.SurfaceHover)
 			if server.FollowForeign {
-				c.smallPill("沿用国外", p.Violet, p.SurfaceAlt)
+				c.smallPill("沿用国外", p.VioletText, p.VioletSoft)
 			}
 		})
 		ui.Row().Style(style.Width(style.Fill), style.Justify(style.End)).Children(func() {
@@ -386,13 +388,13 @@ func (c *Controller) dnsRuleTable() {
 		{Title: "启用", Width: statusWidth, Align: style.Center},
 		{Title: "操作", Width: operationWidth, Fixed: true},
 	}
-	c.styleSpaciousTable(rowTable(tableOf(rules, cols), func(row, col int) {
+	c.styleSpaciousTable(stripedRowTable(tableOf(rules, cols), c.stripedRowBackground, func(row, col int) {
 		rule := rules[row]
 		switch col {
 		case 0:
 			ui.Row().Style(style.Gap(2)).Children(func() {
 				// TODO(mygo 1.0): .Background(p.SurfaceAlt) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-				up := ui.ButtonBase().Label("上移 DNS 规则 "+rule.Name).Style(style.Width(24), style.Height(24), style.Radius(6), style.Padding(0), style.Background(p.SurfaceAlt))
+				up := ui.ButtonBase().Label("上移 DNS 规则 "+rule.Name).Style(style.Width(24), style.Height(24), style.Radius(6), style.Padding(0), style.Background(p.SurfaceHover))
 				up.Children(func() {
 					// TODO(mygo 1.0): .TextColor(p.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 					ui.Icon(iconChevronUp).Style(style.FontSize(12), style.TextColor(p.TextMuted))
@@ -401,7 +403,7 @@ func (c *Controller) dnsRuleTable() {
 					c.moveDNSRule(rule.ID, -1)
 				})
 				// TODO(mygo 1.0): .Background(p.SurfaceAlt) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-				down := ui.ButtonBase().Label("下移 DNS 规则 "+rule.Name).Style(style.Width(24), style.Height(24), style.Radius(6), style.Padding(0), style.Background(p.SurfaceAlt))
+				down := ui.ButtonBase().Label("下移 DNS 规则 "+rule.Name).Style(style.Width(24), style.Height(24), style.Radius(6), style.Padding(0), style.Background(p.SurfaceHover))
 				down.Children(func() {
 					// TODO(mygo 1.0): .TextColor(p.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 					ui.Icon(iconChevronDown).Style(style.FontSize(12), style.TextColor(p.TextMuted))
@@ -421,12 +423,7 @@ func (c *Controller) dnsRuleTable() {
 			// TODO(mygo 1.0): .TextColor(p.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(text).Style(style.FontSize(11.5), style.TextColor(p.TextMuted), style.SingleLine(true)).Tooltip(text)
 		case 3:
-			tone, fill := p.Sky, p.SurfaceAlt
-			if rule.Action == control.DNSRuleActionReject {
-				tone, fill = p.Danger, p.DangerSoft
-			} else if rule.Action == control.DNSRuleActionPredefined {
-				tone = p.Violet
-			}
+			tone, fill := dnsRuleActionPillColors(p, rule.Action)
 			c.smallPill(dnsRuleActionShortLabel(rule.Action), tone, fill)
 		case 4:
 			text := dnsRuleResultLabel(rule)
@@ -478,6 +475,35 @@ func dnsRuleActionShortLabel(action control.DNSRuleAction) string {
 		return "空响应"
 	default:
 		return string(action)
+	}
+}
+
+func groupKindPillColors(p palette, kind string) (style.Color, style.Color) {
+	if control.GroupKind(kind) == control.GroupKindURLTest {
+		return p.SkyText, p.SkySoft
+	}
+	return p.VioletText, p.VioletSoft
+}
+
+func routeActionPillColors(p palette, action string) (style.Color, style.Color) {
+	switch control.RouteAction(action) {
+	case control.RouteActionDirect:
+		return p.Success, p.SuccessSoft
+	case control.RouteActionReject:
+		return p.Danger, p.DangerSoft
+	default:
+		return p.Accent, p.AccentSoft
+	}
+}
+
+func dnsRuleActionPillColors(p palette, action control.DNSRuleAction) (style.Color, style.Color) {
+	switch action {
+	case control.DNSRuleActionReject:
+		return p.Danger, p.DangerSoft
+	case control.DNSRuleActionPredefined:
+		return p.VioletText, p.VioletSoft
+	default:
+		return p.SkyText, p.SkySoft
 	}
 }
 
@@ -585,7 +611,7 @@ func (c *Controller) ruleSetTable(key string, ruleSets []control.RuleSet, allowD
 			ui.Row().Style(style.Gap(7), style.Align(style.Center)).Children(func() {
 				ui.Text(item.Name).Style(style.FontSize(12.5), style.FontWeight(600), style.SingleLine(true)).Tooltip(item.Name)
 				if item.Builtin {
-					c.smallPill("内置", p.Violet, p.SurfaceAlt)
+					c.smallPill("内置", p.VioletText, p.VioletSoft)
 				}
 			})
 		case 1:
@@ -602,7 +628,7 @@ func (c *Controller) ruleSetTable(key string, ruleSets []control.RuleSet, allowD
 			tone := p.Success
 			fill := p.SuccessSoft
 			if !item.Enabled {
-				tone, fill = p.TextMuted, p.SurfaceAlt
+				tone, fill = p.TextMuted, p.SurfaceHover
 			}
 			if item.Status.Error != "" {
 				status, tone, fill = "刷新失败", p.Danger, p.DangerSoft
@@ -801,7 +827,7 @@ func (c *Controller) connectionsPage() {
 				labels := connectionview.Describe(conn, c.snapshot.Routes, c.snapshot.Inbounds, c.snapshot.Catalog)
 				switch col {
 				case 0:
-					c.smallPill(strings.ToUpper(conn.Network), p.Sky, p.SurfaceAlt)
+					c.smallPill(strings.ToUpper(conn.Network), p.SkyText, p.SkySoft)
 				case 1:
 					tableMonoCell(conn.Source, p.TextMuted)
 				case 2:
@@ -857,7 +883,7 @@ func (c *Controller) settingsPage() {
 					if c.snapshot.Scheduler.Running {
 						return p.SuccessSoft
 					}
-					return p.SurfaceAlt
+					return p.SurfaceHover
 				}())
 				c.labeledAction(iconPlay, "立即同步", false).OnClick(func() {
 					c.runSchedulerOnce()
@@ -1044,7 +1070,7 @@ func (c *Controller) aboutPage() {
 					// TODO(mygo 1.0): .TextColor(p.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 					ui.Text("本地网络控制面 · 原生桌面客户端").Style(style.FontSize(12), style.TextColor(p.TextMuted), style.SingleLine(true))
 				})
-				c.smallPill(c.project.License, p.TextMuted, p.SurfaceAlt)
+				c.smallPill(c.project.License, p.TextMuted, p.SurfaceHover)
 			})
 			// TODO(mygo 1.0): .TextColor(p.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text("统一管理订阅、节点、出口编排、路由与 DNS，让网络配置保持清晰、可审计，并将运行状态留在当前设备。").
@@ -1170,7 +1196,7 @@ func (c *Controller) routeLayerTable() {
 		{Title: "启用", Width: 64, Align: style.Center, Fixed: true},
 		{Title: "操作", Width: 64, Fixed: true},
 	}
-	c.styleSpaciousTable(rowTable(tableOf(layers, cols), func(row, col int) {
+	c.styleSpaciousTable(stripedRowTable(tableOf(layers, cols), c.stripedRowBackground, func(row, col int) {
 		layer := layers[row]
 		definition, _ := control.RouteLayerDefinitionByID(layer.ID)
 		match := layer.EffectiveMatch(definition)
@@ -1189,7 +1215,8 @@ func (c *Controller) routeLayerTable() {
 			// TODO(mygo 1.0): .TextColor(p.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(text).Style(style.FontSize(11.5), style.TextColor(p.TextMuted), style.SingleLine(true)).Tooltip(text)
 		case 2:
-			c.smallPill(routeActionLabel(string(layer.Action)), p.Sky, p.SurfaceAlt)
+			tone, fill := routeActionPillColors(p, string(layer.Action))
+			c.smallPill(routeActionLabel(string(layer.Action)), tone, fill)
 		case 3:
 			text := routeLayerTargetLabel(c.snapshot.Routes, layer, c.snapshot)
 			// TODO(mygo 1.0): .TextColor(p.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
@@ -1198,7 +1225,7 @@ func (c *Controller) routeLayerTable() {
 			status := boolLabel(layer.Enabled, "启用", "停用")
 			tone, fill := p.Success, p.SuccessSoft
 			if !layer.Enabled {
-				tone, fill = p.TextMuted, p.SurfaceAlt
+				tone, fill = p.TextMuted, p.SurfaceHover
 			}
 			c.smallPill(status, tone, fill)
 		case 5:

@@ -2,7 +2,7 @@
   "name": "BOXD",
   "slug": "boxd-desktop",
   "identifier": "com.xuthus5.boxd",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "publisher": "xuthus5",
   "license": "Apache-2.0",
   "main": "./cmd/boxd-desktop",

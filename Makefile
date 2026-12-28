@@ -2,7 +2,7 @@ BUILD_TAGS ?= with_utls,with_quic
 MODULE := github.com/xuthus5/boxd
 GOEXE := $(shell go env GOEXE)
 GO_PACKAGES := $(shell go list ./... | grep -v '/node_modules/')
-VERSION ?= 0.1.0
+VERSION ?= 0.1.1
 COMMIT ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo unknown)
 DATE ?= $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
 LDFLAGS := -s -w \
@@ -11,7 +11,7 @@ LDFLAGS := -s -w \
 	-X $(MODULE)/internal/version.Date=$(DATE)
 
 DESKTOP_BIN := bin/boxd-desktop$(GOEXE)
-DESKTOP_VERSION ?= 0.1.0
+DESKTOP_VERSION ?= 0.1.1
 DESKTOP_DATA_DIR ?= ./tmp-desktop-data
 DESKTOP_ARGS ?=
 DESKTOP_PLATFORM_LDFLAGS := $(if $(filter windows,$(shell go env GOOS)),-H=windowsgui)

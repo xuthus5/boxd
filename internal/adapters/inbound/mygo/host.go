@@ -72,7 +72,7 @@ func (h *Host) Open() {
 		MinHeight:       640,
 		TitleBarStyle:   mygo.TitleBarHidden,
 		TitleBarHeight:  38,
-		BackgroundColor: "#f6f7fb",
+		BackgroundColor: windowBackgroundColor(h.options.Dark),
 		StateKey:        "boxd-main",
 		UseContentSize:  true,
 		Content:         ui.View(h.controller.View),

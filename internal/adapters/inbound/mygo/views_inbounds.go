@@ -73,7 +73,7 @@ func (c *Controller) inboundsSettingsSection() {
 		case 0:
 			ui.Text(inbound.Name).Style(s.FontSize(12.5), s.FontWeight(600), s.SingleLine(true)).Tooltip(inbound.Name)
 		case 1:
-			c.smallPill(inboundKindLabel(inbound.Kind), p.Sky, p.SurfaceAlt)
+			c.smallPill(inboundKindLabel(inbound.Kind), p.SkyText, p.SkySoft)
 		case 2:
 			label := listenAddressLabel(inbound.Listen)
 			if inbound.Kind == control.InboundKindTun {
@@ -89,7 +89,7 @@ func (c *Controller) inboundsSettingsSection() {
 			// TODO(mygo 1.0): .TextColor(p.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(label).Style(s.FontSize(11.5), s.TextColor(p.TextMuted), s.TextAlign(s.End))
 		case 4:
-			tone, fill := p.TextMuted, p.SurfaceAlt
+			tone, fill := p.TextMuted, p.SurfaceHover
 			if inbound.Enabled {
 				tone, fill = p.Success, p.SuccessSoft
 			}
