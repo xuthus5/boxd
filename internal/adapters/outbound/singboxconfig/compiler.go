@@ -16,6 +16,7 @@ import (
 	"strings"
 
 	"github.com/xuthus5/boxd/control"
+	"github.com/xuthus5/boxd/internal/testurl"
 	"github.com/xuthus5/boxd/kernel"
 )
 
@@ -28,7 +29,6 @@ const (
 	dnsDefaultTag   = "dns-default"
 	dnsBootstrapTag = "dns-bootstrap"
 
-	defaultURLTestURL      = "https://www.gstatic.com/generate_204"
 	defaultURLTestInterval = 180
 )
 
@@ -289,7 +289,7 @@ func groupOutboundWithTags(group control.Group, tag string, members []string, se
 	case control.GroupKindURLTest:
 		url := group.URL
 		if url == "" {
-			url = defaultURLTestURL
+			url = testurl.Default
 		}
 		interval := group.IntervalSeconds
 		if interval <= 0 {

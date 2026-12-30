@@ -42,6 +42,7 @@ func (c *Controller) groupEditorFields(e *editorState) {
 				selectString(&current, current, labels, "策略组类型", func(string) {
 					d.Kind = control.GroupKind(optionValueByLabel(labels, values, current))
 					d.ensureSelection()
+					c.invalidate()
 				})
 			})
 		})
@@ -89,8 +90,7 @@ func (c *Controller) groupEditorFields(e *editorState) {
 		})
 	} else {
 		ui.Field("测速 URL", func() {
-			// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep d.URL in a *ui.Signal and pass it
-			ui.TextInput(stringSignal(&d.URL)).Placeholder("https://www.gstatic.com/generate_204").Label("测速 URL")
+			c.testURLPicker(&d.URL, &d.CustomURL, &d.URLCustom, "测速 URL 预设", "自定义测速 URL")
 		})
 	}
 

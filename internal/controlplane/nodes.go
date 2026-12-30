@@ -10,12 +10,12 @@ import (
 	"time"
 
 	"github.com/xuthus5/boxd/control"
+	"github.com/xuthus5/boxd/internal/testurl"
 	"github.com/xuthus5/boxd/kernel"
 )
 
 const (
 	maxImportNodes      = 500
-	defaultDelayURL     = "https://www.gstatic.com/generate_204"
 	defaultTestLimit    = 50
 	maxTestLimit        = 500
 	maxBatchNodeTests   = 100
@@ -242,7 +242,7 @@ func (s *NodeService) Delay(ctx context.Context, id, url string) (control.NodeDe
 	}
 	url = strings.TrimSpace(url)
 	if url == "" {
-		url = defaultDelayURL
+		url = testurl.Default
 	}
 	testedAt := s.now().UTC()
 	latency, delayErr := s.manager.OutboundDelay(ctx, control.NodeTag(id), url)
@@ -322,7 +322,7 @@ func (s *NodeService) Test(ctx context.Context, request control.NodeTestRequest)
 
 	url := strings.TrimSpace(request.URL)
 	if kind == control.NodeTestKindURL && url == "" {
-		url = defaultDelayURL
+		url = testurl.Default
 	}
 	outcomes := make([]control.NodeTestOutcome, len(nodes))
 	jobs := make(chan int)

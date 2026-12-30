@@ -675,15 +675,15 @@ func (c *Controller) nodesPage() {
 				current := nodeTestLabel(c.nodeTestKind)
 				ui.Column().Style(s.Width(170), s.Gap(6)).Children(func() {
 					// TODO(mygo 1.0): .TextColor(p.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-					ui.Text("测速方式").Style(s.FontSize(11), s.FontWeight(600), s.TextColor(p.TextMuted))
+					ui.Text("测速方式").Style(s.FontSize(11), s.FontWeight(600), s.TextColor(p.TextMuted), s.SingleLine(true))
 					selectString(&current, current, kindLabels, "测速方式", func(string) {
 						c.nodeTestKind = kindValues[optionIndexByLabel(kindLabels, current)]
-					})
+					}).Style(s.Height(nodeTestControlHeight))
 				})
 				ui.Column().Style(s.Gap(6), s.Grow(1)).Children(func() {
 					// TODO(mygo 1.0): .TextColor(p.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-					ui.Text("URL 测试地址（仅 URL 模式使用）").Style(s.FontSize(11), s.FontWeight(600), s.TextColor(p.TextMuted))
-					textInput(&c.nodeTestURL).Placeholder("https://www.gstatic.com/generate_204").Label("URL 测试地址")
+					ui.Text("URL 测试地址（仅 URL 模式使用）").Style(s.FontSize(11), s.FontWeight(600), s.TextColor(p.TextMuted), s.SingleLine(true))
+					c.testURLPickerInline(&c.nodeTestURL, &c.nodeTestCustomURL, &c.nodeTestURLCustom, "URL 测试地址", "自定义 URL 测试地址")
 				})
 				if c.nodeTesting {
 					c.loadingAction("正在测速…", true)

@@ -15,6 +15,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"github.com/xuthus5/boxd/control"
+	"github.com/xuthus5/boxd/internal/testurl"
 	"github.com/xuthus5/boxd/internal/updatecheck"
 	"github.com/xuthus5/boxd/kernel"
 )
@@ -97,14 +98,16 @@ type Controller struct {
 	deleteID   string
 	deleteName string
 
-	logFilter      int
-	logLevel       string
-	logQuery       string
-	nodeTests      map[string]string
-	nodeTesting    bool
-	nodeTestKind   control.NodeTestKind
-	nodeTestURL    string
-	terminalFamily control.TerminalFamily
+	logFilter         int
+	logLevel          string
+	logQuery          string
+	nodeTests         map[string]string
+	nodeTesting       bool
+	nodeTestKind      control.NodeTestKind
+	nodeTestURL       string
+	nodeTestCustomURL string
+	nodeTestURLCustom bool
+	terminalFamily    control.TerminalFamily
 
 	settingsDraft map[string]string
 	dnsResults    []control.DNSProbeResult
@@ -223,7 +226,7 @@ func NewController(loader Loader, options ControllerOptions) *Controller {
 		logLevel:        "all",
 		nodeTests:       make(map[string]string),
 		nodeTestKind:    control.NodeTestKindURL,
-		nodeTestURL:     "https://www.gstatic.com/generate_204",
+		nodeTestURL:     testurl.Default,
 		terminalFamily:  control.TerminalFamilyIPv4,
 		settingsDraft:   make(map[string]string),
 		ctx:             ctx,
@@ -726,10 +729,18 @@ func (c *Controller) openEditor(kind editorKind, id string) {
 		}
 	case editorGroup:
 		if group, exists := c.snapshot.GroupsByID[id]; exists {
+			groupURL := strings.TrimSpace(group.URL)
+			_, isPreset := testurl.ByURL(groupURL)
+			isCustom := groupURL != "" && !isPreset
+			customURL := ""
+			if isCustom {
+				customURL = groupURL
+			}
 			e.group = groupDraft{
 				ID: group.ID, Name: group.Name, Kind: group.Kind,
 				Members: append([]string(nil), group.Members...), Selected: group.Selected,
-				URL: group.URL, Interval: strconv.Itoa(group.IntervalSeconds),
+				URL: group.URL, CustomURL: customURL, URLCustom: isCustom,
+				Interval: strconv.Itoa(group.IntervalSeconds),
 			}
 		} else {
 			e.group = groupDraft{Kind: control.GroupKindSelector, Interval: "300"}

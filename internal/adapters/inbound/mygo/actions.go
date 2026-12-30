@@ -9,6 +9,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/xuthus5/boxd/control"
+	"github.com/xuthus5/boxd/internal/testurl"
 	"github.com/xuthus5/boxd/kernel"
 )
 
@@ -93,6 +94,19 @@ func (c *Controller) testDNS() {
 func (c *Controller) testNodes(ids []string, kind control.NodeTestKind, target string) {
 	if c.runtime == nil || c.busy || len(ids) == 0 {
 		return
+	}
+	if kind == control.NodeTestKindURL {
+		target = strings.TrimSpace(target)
+		if c.nodeTestURLCustom && target == "" {
+			c.setNotice("请填写自定义测速 URL", true)
+			c.invalidate()
+			return
+		}
+		if target != "" && !testurl.Valid(target) {
+			c.setNotice("测速 URL 必须是有效的 http:// 或 https:// 地址", true)
+			c.invalidate()
+			return
+		}
 	}
 	c.busy = true
 	c.nodeTesting = true

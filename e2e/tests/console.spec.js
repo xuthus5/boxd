@@ -77,6 +77,63 @@ test('strategy group editor keeps its actions visible in a short viewport', asyn
   expect(layout.footerTopAfterScroll).toBeCloseTo(layout.footerTop, 1);
 });
 
+test('node and strategy group editors offer preset and custom test URLs', async ({ page }) => {
+  await page.goto('/#egress');
+  await expect(page.locator('.app-shell')).toBeVisible();
+
+  const nodePreset = page.locator('[data-setting="node-test-url-preset"]');
+  await expect(nodePreset).toBeVisible();
+  await expect(nodePreset.locator('option')).toHaveCount(11);
+  await expect(nodePreset.locator('option[value="baidu"]')).toHaveCount(0);
+  await expect(nodePreset.locator('option[value="chatgpt"]')).toHaveCount(1);
+  await expect(page.locator('.node-test-url-value')).toHaveText('https://www.gstatic.com/generate_204');
+  await nodePreset.selectOption('youtube');
+  await expect(page.locator('.node-test-url-value')).toHaveText('https://www.youtube.com/generate_204');
+  await nodePreset.selectOption('cloudflare');
+  await expect(page.locator('.node-test-url-value')).toHaveText('https://cp.cloudflare.com/generate_204');
+  await nodePreset.selectOption('custom');
+  const nodeCustomURL = page.locator('#node-test-url');
+  await expect(nodeCustomURL).toBeVisible();
+  await nodeCustomURL.fill('https://probe.e2e.invalid/generate_204');
+  await expect(nodeCustomURL).toHaveValue('https://probe.e2e.invalid/generate_204');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+
+  let savedGroup = null;
+  await page.route('**/api/v1/groups', async (route) => {
+    if (route.request().method() !== 'POST') {
+      await route.continue();
+      return;
+    }
+    savedGroup = route.request().postDataJSON();
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(savedGroup) });
+  });
+
+  await page.locator('[data-action="egress-tab"][data-tab="groups"]').click();
+  await page.locator('[data-action="edit-group"]').first().click();
+  const dialog = page.getByRole('dialog', { name: '编辑策略组' });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator('#form-group-url-field')).toBeHidden();
+
+  await dialog.locator('#form-group-kind').selectOption('urltest');
+  await expect(dialog.locator('#form-group-url-field')).toBeVisible();
+  await expect(dialog.locator('#form-group-url-hint')).toHaveText('当前地址：https://www.gstatic.com/generate_204');
+  await dialog.locator('#form-group-url-preset').selectOption('apple');
+  await expect(dialog.locator('#form-group-url-hint')).toHaveText('当前地址：https://captive.apple.com/hotspot-detect.html');
+  await dialog.locator('#form-group-url-preset').selectOption('custom');
+
+  const groupCustomURL = dialog.locator('#form-group-url-custom');
+  await expect(groupCustomURL).toBeVisible();
+  expect(await dialog.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
+  await dialog.getByRole('button', { name: '保存修改' }).click();
+  await expect(page.locator('.toast').filter({ hasText: '请填写自定义测速 URL' })).toBeVisible();
+  await expect(dialog).toBeVisible();
+
+  const targetURL = 'https://group-probe.e2e.invalid/generate_204';
+  await groupCustomURL.fill(targetURL);
+  await dialog.getByRole('button', { name: '保存修改' }).click();
+  await expect.poll(() => savedGroup?.url).toBe(targetURL);
+});
+
 test('theme choice applies and survives reload', async ({ page }) => {
   await page.goto('/#overview');
   await expect(page.locator('.app-shell')).toBeVisible();

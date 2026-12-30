@@ -6,6 +6,25 @@ uses [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) conventions.
 
 ## [Unreleased]
 
+### Added
+
+- Added ten international connectivity test URL presets, with manual custom URL
+  input, for node latency tests and URL Test strategy groups in both the native
+  desktop app and the Web console.
+
+### Changed
+
+- Refreshed frontend and Go dependencies: Playwright 1.66.1, Globals 17.15.1,
+  Stylelint 18.3.0, MyGo v1.0.0-beta.19, sing-box v1.14.12, and compatible
+  transitive updates including ESLint's `minimatch` 11.0.31. `npm audit` and
+  `govulncheck` report no known vulnerabilities.
+
+### Fixed
+
+- Aligned the native desktop node testing method, URL test address, and test-all
+  controls to the same 34px line, with the selected URL available as a tooltip
+  instead of adding a separate line under the address selector.
+
 ## [0.1.1] - 2026-12-28
 
 ### Changed

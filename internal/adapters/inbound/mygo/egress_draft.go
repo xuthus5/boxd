@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/xuthus5/boxd/control"
+	"github.com/xuthus5/boxd/internal/testurl"
 	"github.com/xuthus5/boxd/kernel"
 )
 
@@ -14,14 +15,16 @@ const maxChainHops = 4
 // groupDraft is the editor-owned form state for a strategy group. It keeps
 // stable node IDs while the presentation resolves them to user-facing names.
 type groupDraft struct {
-	ID       string
-	Name     string
-	Kind     control.GroupKind
-	Members  []string
-	Selected string
-	URL      string
-	Interval string
-	Query    string
+	ID        string
+	Name      string
+	Kind      control.GroupKind
+	Members   []string
+	Selected  string
+	URL       string
+	CustomURL string
+	URLCustom bool
+	Interval  string
+	Query     string
 }
 
 func (d groupDraft) controlGroup() control.Group {
@@ -111,6 +114,12 @@ func (d groupDraft) issues(snapshot snapshot) []string {
 	if d.Kind == control.GroupKindURLTest {
 		if interval, err := strconv.Atoi(strings.TrimSpace(d.Interval)); err != nil || interval <= 0 {
 			issues = append(issues, "测速间隔必须是大于 0 的整数")
+		}
+		urlValue := strings.TrimSpace(d.URL)
+		if d.URLCustom && urlValue == "" {
+			issues = append(issues, "请填写自定义测速 URL")
+		} else if urlValue != "" && !testurl.Valid(urlValue) {
+			issues = append(issues, "测速 URL 必须是有效的 http:// 或 https:// 地址")
 		}
 	}
 	for _, member := range d.Members {

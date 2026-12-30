@@ -39,7 +39,8 @@ const state = {
   nodeQuery: '',
   selectedNodeIDs: new Set(),
   nodeTestKind: 'url',
-  nodeTestURL: '',
+  nodeTestURLMode: 'google',
+  nodeTestCustomURL: '',
   nodeTesting: false,
   rulesetQuery: '',
   connQuery: '',
@@ -1442,7 +1443,14 @@ function nodesPanel() {
           <select class="select small" data-setting="node-test-kind" aria-label="节点测速方式">
             ${NODE_TEST_METHODS.map((item) => `<option value="${item.id}" ${state.nodeTestKind === item.id ? 'selected' : ''}>${escapeHtml(item.label)}</option>`).join('')}
           </select>
-          ${state.nodeTestKind === 'url' ? `<input class="input node-test-url" id="node-test-url" type="url" value="${escapeHtml(state.nodeTestURL)}" placeholder="默认 generate_204" aria-label="URL Test 目标">` : `<span class="soft-count">${escapeHtml(method.hint)}</span>`}
+          ${state.nodeTestKind === 'url' ? `<div class="test-url-control">
+            <select class="select small" data-setting="node-test-url-preset" aria-label="URL 测试地址预设">
+              ${testURLPresetOptions(state.nodeTestURLMode)}
+            </select>
+            ${state.nodeTestURLMode === CUSTOM_TEST_URL
+              ? `<input class="input node-test-url" id="node-test-url" type="url" value="${escapeHtml(state.nodeTestCustomURL)}" placeholder="https://example.com/generate_204" aria-label="自定义 URL 测试地址" autocomplete="off" spellcheck="false">`
+              : `<span class="node-test-url-value" title="${escapeHtml(selectedNodeTestURL())}">${escapeHtml(selectedNodeTestURL())}</span>`}
+          </div>` : `<span class="soft-count">${escapeHtml(method.hint)}</span>`}
           <span class="tag ${selectedCount ? 'is-sky' : ''}">${selectedCount} 已选</span>
           <button class="btn btn-sm" data-action="test-selected-nodes" ${selectedCount && !state.nodeTesting ? '' : 'disabled'}>${icon('zap')}${state.nodeTesting ? '测速中…' : '测速选中'}</button>
         </div>
@@ -2440,6 +2448,50 @@ const NODE_TEST_METHODS = [
   { id: 'icmp', label: 'ICMP Ping', hint: '主机网络 ICMP Echo' },
 ];
 
+// Keep in sync with internal/testurl/presets.go.
+const NODE_TEST_URL_PRESETS = [
+  { id: 'google', label: 'Google gstatic（默认）', url: 'https://www.gstatic.com/generate_204' },
+  { id: 'cloudflare', label: 'Cloudflare · cp.cloudflare.com', url: 'https://cp.cloudflare.com/generate_204' },
+  { id: 'apple', label: 'Apple · captive.apple.com', url: 'https://captive.apple.com/hotspot-detect.html' },
+  { id: 'microsoft', label: 'Microsoft · msftconnecttest.com', url: 'http://www.msftconnecttest.com/connecttest.txt' },
+  { id: 'firefox', label: 'Firefox · detectportal.firefox.com', url: 'https://detectportal.firefox.com/success.txt' },
+  { id: 'google-204', label: 'Google · www.google.com', url: 'https://www.google.com/generate_204' },
+  { id: 'youtube', label: 'YouTube · www.youtube.com', url: 'https://www.youtube.com/generate_204' },
+  { id: 'x', label: 'X (Twitter) · x.com', url: 'https://x.com/' },
+  { id: 'wikipedia', label: 'Wikipedia · www.wikipedia.org', url: 'https://www.wikipedia.org/' },
+  { id: 'chatgpt', label: 'ChatGPT · chatgpt.com', url: 'https://chatgpt.com/' },
+];
+
+const CUSTOM_TEST_URL = 'custom';
+
+function testURLPresetById(id) {
+  return NODE_TEST_URL_PRESETS.find((preset) => preset.id === id) || null;
+}
+
+function testURLPresetForValue(value) {
+  const raw = String(value || '').trim();
+  if (!raw) return NODE_TEST_URL_PRESETS[0].id;
+  return NODE_TEST_URL_PRESETS.find((preset) => preset.url === raw)?.id || CUSTOM_TEST_URL;
+}
+
+function selectedNodeTestURL() {
+  if (state.nodeTestURLMode === CUSTOM_TEST_URL) return state.nodeTestCustomURL.trim();
+  return testURLPresetById(state.nodeTestURLMode)?.url || NODE_TEST_URL_PRESETS[0].url;
+}
+
+function isValidTestURL(value) {
+  try {
+    const parsed = new URL(String(value || '').trim());
+    return (parsed.protocol === 'http:' || parsed.protocol === 'https:') && Boolean(parsed.hostname);
+  } catch {
+    return false;
+  }
+}
+
+function testURLPresetOptions(selected = NODE_TEST_URL_PRESETS[0].id) {
+  return `${NODE_TEST_URL_PRESETS.map((preset) => `<option value="${preset.id}" ${selected === preset.id ? 'selected' : ''}>${escapeHtml(preset.label)}</option>`).join('')}<option value="${CUSTOM_TEST_URL}" ${selected === CUSTOM_TEST_URL ? 'selected' : ''}>自定义 URL</option>`;
+}
+
 function nodeTestMethod(kind = state.nodeTestKind) {
   return NODE_TEST_METHODS.find((method) => method.id === kind) || NODE_TEST_METHODS[0];
 }
@@ -2895,6 +2947,13 @@ function openFormModal(kind, id = '') {
   const layerAction = layer?.route_action || 'egress';
   const layerTarget = layer?.egress?.kind ? `${layer.egress.kind}:${layer.egress.id || ''}` : '';
   const layerMatch = layer?.match || {};
+  const groupKind = group?.kind || 'selector';
+  const groupURL = String(group?.url || '').trim();
+  const groupURLPreset = testURLPresetForValue(groupURL);
+  const groupCustomURL = groupURLPreset === CUSTOM_TEST_URL ? groupURL : '';
+  const groupURLHint = groupURLPreset === CUSTOM_TEST_URL
+    ? '请输入完整的 http:// 或 https:// 测试地址。'
+    : `当前地址：${testURLPresetById(groupURLPreset)?.url || ''}`;
   const subscriptionInterval = subscription?.interval || 21600;
   const intervalValues = [...new Set([0, 3600, 21600, 86400, subscriptionInterval])].sort((left, right) => left - right);
   const intervalLabels = { 0: '不自动刷新', 3600: '每 1 小时', 21600: '每 6 小时', 86400: '每天' };
@@ -2968,8 +3027,16 @@ function openFormModal(kind, id = '') {
       title: group ? '编辑策略组' : '新建策略组', description: 'Selector 手动选择出口，URL Test 按成员自动测速',
       body: `<div class="form-grid">
         <label class="field full"><span>策略组名称</span><input class="input" id="form-name" value="${escapeHtml(group?.name || '')}" placeholder="例如 智能选择" maxlength="60" required></label>
-        <label class="field"><span>类型</span><select class="select" id="form-group-kind"><option value="selector" ${(group?.kind || 'selector') === 'selector' ? 'selected' : ''}>Selector</option><option value="urltest" ${group?.kind === 'urltest' ? 'selected' : ''}>URL Test</option></select></label>
-        <label class="field"><span>测速间隔（秒）</span><input class="input" id="form-interval" type="number" min="30" value="${group?.interval_seconds || group?.interval || 180}"></label>
+        <label class="field"><span>类型</span><select class="select" id="form-group-kind"><option value="selector" ${groupKind === 'selector' ? 'selected' : ''}>Selector</option><option value="urltest" ${groupKind === 'urltest' ? 'selected' : ''}>URL Test</option></select></label>
+        <label class="field group-urltest-field" id="form-group-interval-field" ${groupKind === 'urltest' ? '' : 'hidden'}><span>测速间隔（秒）</span><input class="input" id="form-interval" type="number" min="30" value="${group?.interval_seconds || group?.interval || 180}"></label>
+        <div class="field full group-urltest-field" id="form-group-url-field" ${groupKind === 'urltest' ? '' : 'hidden'}>
+          <span>测速 URL</span>
+          <div class="test-url-control test-url-control-wide">
+            <select class="select" id="form-group-url-preset" aria-label="策略组测速 URL 预设">${testURLPresetOptions(groupURLPreset)}</select>
+            <input class="input" id="form-group-url-custom" type="url" value="${escapeHtml(groupCustomURL)}" placeholder="https://example.com/generate_204" aria-label="自定义策略组测速 URL" autocomplete="off" spellcheck="false" ${groupURLPreset === CUSTOM_TEST_URL ? '' : 'hidden'}>
+          </div>
+          <small class="field-hint" id="form-group-url-hint">${escapeHtml(groupURLHint)}</small>
+        </div>
         ${nodePicker({ id: 'form-members', label: '成员节点', selected: group?.members || [], hint: '勾选要加入策略组的节点' })}
       </div>`,
     },
@@ -2998,7 +3065,48 @@ function directFlag(id) {
   return inputValue(id) === 'true';
 }
 
+function syncGroupURLEditorFields() {
+  const kind = document.getElementById('form-group-kind')?.value || 'selector';
+  const urlTest = kind === 'urltest';
+  document.getElementById('form-group-interval-field')?.toggleAttribute('hidden', !urlTest);
+  document.getElementById('form-group-url-field')?.toggleAttribute('hidden', !urlTest);
+  const preset = document.getElementById('form-group-url-preset');
+  const custom = document.getElementById('form-group-url-custom');
+  const hint = document.getElementById('form-group-url-hint');
+  if (!preset || !custom || !hint) return;
+  const isCustom = preset.value === CUSTOM_TEST_URL;
+  custom.toggleAttribute('hidden', !isCustom);
+  hint.textContent = isCustom
+    ? '请输入完整的 http:// 或 https:// 测试地址。'
+    : `当前地址：${testURLPresetById(preset.value)?.url || ''}`;
+}
+
 async function submitForm(kind, id, button) {
+  let savedGroupURL = '';
+  if (kind === 'group') {
+    if (pickerValues('form-members').length === 0) {
+      showToast('无法保存策略组', '至少选择一个成员节点', 'alert');
+      return;
+    }
+    if (inputValue('form-group-kind') === 'urltest') {
+      const presetID = inputValue('form-group-url-preset');
+      if (presetID === CUSTOM_TEST_URL) {
+        savedGroupURL = inputValue('form-group-url-custom');
+        if (!savedGroupURL) {
+          showToast('无法保存策略组', '请填写自定义测速 URL', 'alert');
+          return;
+        }
+        if (!isValidTestURL(savedGroupURL)) {
+          showToast('无法保存策略组', '测速 URL 必须是有效的 http:// 或 https:// 地址', 'alert');
+          return;
+        }
+      } else {
+        savedGroupURL = testURLPresetById(presetID)?.url || '';
+      }
+    } else {
+      savedGroupURL = groupById(id)?.url || '';
+    }
+  }
   const run = async () => {
     if (kind === 'subscription') {
       const url = inputValue('form-url');
@@ -3038,7 +3146,7 @@ async function submitForm(kind, id, button) {
         kind: inputValue('form-group-kind'),
         members,
         selected,
-        url: existing?.url || '',
+        url: savedGroupURL,
         interval_seconds: Number(inputValue('form-interval')) || 0,
       });
     }
@@ -3096,10 +3204,6 @@ async function submitForm(kind, id, button) {
     }
     return null;
   };
-  if (kind === 'group' && pickerValues('form-members').length === 0) {
-    showToast('无法保存策略组', '至少选择一个成员节点', 'alert');
-    return;
-  }
   if (kind === 'chain' && pickerValues('form-hops').length === 0) {
     showToast('无法保存链路', '至少选择一个节点', 'alert');
     return;
@@ -3240,6 +3344,18 @@ async function measureNodes(ids, kind = state.nodeTestKind) {
   const uniqueIDs = [...new Set(ids.filter(Boolean))];
   if (!uniqueIDs.length) return;
   const method = nodeTestMethod(kind);
+  let targetURL = '';
+  if (kind === 'url') {
+    targetURL = selectedNodeTestURL();
+    if (state.nodeTestURLMode === CUSTOM_TEST_URL && !targetURL) {
+      showToast('请填写测速 URL', '选择自定义 URL 后请输入完整的测试地址', 'alert');
+      return;
+    }
+    if (!isValidTestURL(targetURL)) {
+      showToast('测速 URL 无效', '请输入以 http:// 或 https:// 开头的完整地址', 'alert');
+      return;
+    }
+  }
   if (kind === 'url' && state.kernel.state !== 'running') {
     showToast('URL Test 需要先启动内核', 'ICMP Ping 与 TCP Ping 不依赖内核运行状态', 'alert');
     return;
@@ -3255,7 +3371,7 @@ async function measureNodes(ids, kind = state.nodeTestKind) {
   try {
     for (let offset = 0; offset < uniqueIDs.length; offset += 100) {
       const chunk = uniqueIDs.slice(offset, offset + 100);
-      const payload = await api.nodes.test(chunk, kind, kind === 'url' ? state.nodeTestURL.trim() : '');
+      const payload = await api.nodes.test(chunk, kind, kind === 'url' ? targetURL : '');
       for (const result of payload.results || []) {
         const node = byId(result.node_id);
         if (!node) continue;
@@ -3986,7 +4102,7 @@ document.addEventListener('input', (event) => {
     return;
   }
   if (event.target.id === 'node-test-url') {
-    state.nodeTestURL = event.target.value;
+    state.nodeTestCustomURL = event.target.value;
     return;
   }
   const filter = event.target.dataset.filter;
@@ -4027,6 +4143,11 @@ document.addEventListener('change', async (event) => {
     return;
   }
   const setting = event.target.dataset.setting;
+  if (setting === 'node-test-url-preset') {
+    state.nodeTestURLMode = event.target.value;
+    render(true);
+    return;
+  }
   if (setting === 'node-test-kind') {
     state.nodeTestKind = event.target.value;
     state.selectedNodeIDs = new Set(state.selectedNodeIDs);
@@ -4086,6 +4207,13 @@ document.addEventListener('change', async (event) => {
       message: event.target.value === 'follow_remote' ? '远端移除的节点将被删除' : '远端移除的节点将保留本地副本',
       icon: 'rss',
     });
+    return;
+  }
+  if (event.target.id === 'form-group-kind' || event.target.id === 'form-group-url-preset') {
+    syncGroupURLEditorFields();
+    if (event.target.id === 'form-group-url-preset' && event.target.value === CUSTOM_TEST_URL) {
+      document.getElementById('form-group-url-custom')?.focus();
+    }
     return;
   }
   if (event.target.id === 'form-dns-detour' || event.target.id === 'form-dns-follow' || event.target.id === 'form-dns-protocol') {
